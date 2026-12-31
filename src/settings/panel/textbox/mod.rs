@@ -98,8 +98,20 @@ pub(super) fn text_of(panel: &Panel, row: RowId) -> String {
         RowId::WaterTopRight => panel.config.watermark.top_right.clone(),
         RowId::WaterBottomLeft => panel.config.watermark.bottom_left.clone(),
         RowId::WaterBottomRight => panel.config.watermark.bottom_right.clone(),
-        RowId::TransBaseUrl => panel.config.ocr.translation.base_url.clone(),
-        RowId::TransModel => panel.config.ocr.translation.model.clone(),
+        RowId::TransBaseUrl => {
+            if panel.config.ocr.translation.provider == crate::settings::ProviderKind::IndexTranslate {
+                panel.config.ocr.translation.effective_base_url().to_string()
+            } else {
+                panel.config.ocr.translation.base_url.clone()
+            }
+        }
+        RowId::TransModel => {
+            if panel.config.ocr.translation.provider == crate::settings::ProviderKind::IndexTranslate {
+                panel.config.ocr.translation.effective_model().to_string()
+            } else {
+                panel.config.ocr.translation.model.clone()
+            }
+        }
         RowId::TransSourceLang => panel.config.ocr.translation.source_language.clone(),
         RowId::TransTimeout => panel.config.ocr.translation.timeout_secs.to_string(),
         RowId::TransApiKey => {
@@ -122,6 +134,7 @@ pub(super) fn text_of(panel: &Panel, row: RowId) -> String {
 
 /// 把编辑结果写回工作副本：空文本 = 未配置 / 该角不挂。
 fn write_back(panel: &mut Panel, row: RowId, text: String) {
+    let before = panel.config.ocr.translation.clone();
     let next = if text.trim().is_empty() {
         String::new()
     } else {
@@ -228,6 +241,9 @@ fn write_back(panel: &mut Panel, row: RowId, text: String) {
             }
         }
         _ => {}
+    }
+    if panel.config.ocr.translation != before {
+        super::trans_test::reset(panel);
     }
 }
 

@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! OCR 与翻译配置（ADR 0069）：只保存组件路径和翻译端点，不保存 API Key 明文。
-//! Provider / 超时字段手写容错反序列化（ADR 0047 / SET-04）：非法值回落默认，不连累整份配置。
+//! OCR 与翻译配置（ADR 0069 / 0075）：只保存组件路径和翻译端点，不保存 API Key 明文。
+//! 翻译端点与 Provider 定义自 `translation.rs` 拆分并在此重导出，保持原有路径兼容。
 
 use std::path::{Path, PathBuf};
 
-use serde::de::{self, Deserializer, IgnoredAny, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
 
 use crate::ocr::{OcrConfig, resolve_ocr_runtime};
+
+pub use super::provider::{
+    INDEX_TRANSLATE_DEFAULT_BASE_URL, INDEX_TRANSLATE_DEFAULT_MODEL, INDEX_TRANSLATE_USER_AGENT, ProviderKind,
+};
+pub use super::translation::{DEFAULT_TIMEOUT_SECS, HeaderEntry, ScreenshotTranslateMode, TranslationSettings};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -32,219 +36,6 @@ impl Default for OcrSettings {
             dictionary: None,
             manifest_url: None,
             translation: TranslationSettings::default(),
-        }
-    }
-}
-
-/// 翻译服务提供方类型（ADR 0069 / 0071）。手写容错反序列化：未知字符串或非字符串类型都回落
-/// 默认的内置 Google 翻译（GTX），不使 `Config` 解析失败而重置其它字段（ADR 0047 / SET-04）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
-pub enum ProviderKind {
-    #[serde(rename = "google_gtx")]
-    #[default]
-    GoogleGtx,
-    #[serde(rename = "openai_compatible")]
-    OpenAiCompatible,
-    #[serde(rename = "custom_rest")]
-    CustomRest,
-    #[serde(rename = "bing_web")]
-    BingWeb,
-}
-
-impl ProviderKind {
-    /// 下拉顺序：默认内置 Google 翻译排在最前，旧版 OpenAI 兼容设置仍保留。
-    pub const ALL: [ProviderKind; 4] = [
-        ProviderKind::GoogleGtx,
-        ProviderKind::OpenAiCompatible,
-        ProviderKind::CustomRest,
-        ProviderKind::BingWeb,
-    ];
-
-    /// 配置里可持久化的全部字符串；`Config::load` 的迁移校验与反序列化共用这一份。
-    pub const RAW_VALUES: [&'static str; 4] = ["google_gtx", "openai_compatible", "custom_rest", "bing_web"];
-
-    pub fn is_known_raw(value: &str) -> bool {
-        Self::RAW_VALUES.contains(&value)
-    }
-
-    /// 持久化字符串（与 serde rename 保持一致）。
-    pub fn raw(self) -> &'static str {
-        match self {
-            Self::GoogleGtx => "google_gtx",
-            Self::OpenAiCompatible => "openai_compatible",
-            Self::CustomRest => "custom_rest",
-            Self::BingWeb => "bing_web",
-        }
-    }
-
-    fn from_raw(value: &str) -> Self {
-        match value {
-            "openai_compatible" => Self::OpenAiCompatible,
-            "custom_rest" => Self::CustomRest,
-            "bing_web" => Self::BingWeb,
-            "google_gtx" => Self::GoogleGtx,
-            _ => Self::GoogleGtx,
-        }
-    }
-
-    /// 内置网页接口：无需 Base URL、模型或 API Key。
-    pub fn is_builtin(self) -> bool {
-        matches!(self, Self::GoogleGtx | Self::BingWeb)
-    }
-}
-
-impl<'de> Deserialize<'de> for ProviderKind {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct ProviderVisitor;
-        impl<'de> Visitor<'de> for ProviderVisitor {
-            type Value = ProviderKind;
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("translation provider string")
-            }
-            fn visit_str<E: de::Error>(self, value: &str) -> Result<Self::Value, E> {
-                Ok(ProviderKind::from_raw(value))
-            }
-            fn visit_string<E: de::Error>(self, value: String) -> Result<Self::Value, E> {
-                Ok(ProviderKind::from_raw(&value))
-            }
-            fn visit_bool<E: de::Error>(self, _: bool) -> Result<Self::Value, E> {
-                Ok(ProviderKind::default())
-            }
-            fn visit_i64<E: de::Error>(self, _: i64) -> Result<Self::Value, E> {
-                Ok(ProviderKind::default())
-            }
-            fn visit_u64<E: de::Error>(self, _: u64) -> Result<Self::Value, E> {
-                Ok(ProviderKind::default())
-            }
-            fn visit_f64<E: de::Error>(self, _: f64) -> Result<Self::Value, E> {
-                Ok(ProviderKind::default())
-            }
-            fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
-                Ok(ProviderKind::default())
-            }
-            fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
-                Ok(ProviderKind::default())
-            }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-                while seq.next_element::<IgnoredAny>()?.is_some() {}
-                Ok(ProviderKind::default())
-            }
-            fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-                while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
-                Ok(ProviderKind::default())
-            }
-        }
-        deserializer.deserialize_any(ProviderVisitor)
-    }
-}
-
-/// 自定义 REST 请求头条目。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(default)]
-pub struct HeaderEntry {
-    pub name: String,
-    pub value: String,
-}
-
-pub const DEFAULT_TIMEOUT_SECS: u32 = 30;
-
-fn default_timeout() -> u32 {
-    DEFAULT_TIMEOUT_SECS
-}
-
-fn valid_timeout(value: u64) -> Option<u32> {
-    (5..=120).contains(&value).then_some(value as u32)
-}
-
-fn de_timeout<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
-    struct TimeoutVisitor;
-    impl<'de> Visitor<'de> for TimeoutVisitor {
-        type Value = u32;
-        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("timeout seconds between 5 and 120")
-        }
-        fn visit_u64<E: de::Error>(self, v: u64) -> Result<Self::Value, E> {
-            Ok(valid_timeout(v).unwrap_or(DEFAULT_TIMEOUT_SECS))
-        }
-        fn visit_i64<E: de::Error>(self, v: i64) -> Result<Self::Value, E> {
-            Ok(if v >= 0 {
-                valid_timeout(v as u64).unwrap_or(DEFAULT_TIMEOUT_SECS)
-            } else {
-                DEFAULT_TIMEOUT_SECS
-            })
-        }
-        fn visit_f64<E: de::Error>(self, v: f64) -> Result<Self::Value, E> {
-            if v.is_finite() && v >= 0.0 && v.fract() == 0.0 {
-                Ok(valid_timeout(v as u64).unwrap_or(DEFAULT_TIMEOUT_SECS))
-            } else {
-                Ok(DEFAULT_TIMEOUT_SECS)
-            }
-        }
-        fn visit_str<E: de::Error>(self, value: &str) -> Result<Self::Value, E> {
-            Ok(value
-                .trim()
-                .parse::<u64>()
-                .ok()
-                .and_then(valid_timeout)
-                .unwrap_or(DEFAULT_TIMEOUT_SECS))
-        }
-        fn visit_string<E: de::Error>(self, value: String) -> Result<Self::Value, E> {
-            self.visit_str(&value)
-        }
-        fn visit_bool<E: de::Error>(self, _: bool) -> Result<Self::Value, E> {
-            Ok(DEFAULT_TIMEOUT_SECS)
-        }
-        fn visit_unit<E: de::Error>(self) -> Result<Self::Value, E> {
-            Ok(DEFAULT_TIMEOUT_SECS)
-        }
-        fn visit_none<E: de::Error>(self) -> Result<Self::Value, E> {
-            Ok(DEFAULT_TIMEOUT_SECS)
-        }
-        fn visit_some<D2: Deserializer<'de>>(self, d: D2) -> Result<Self::Value, D2::Error> {
-            d.deserialize_any(TimeoutVisitor)
-        }
-        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-            while seq.next_element::<IgnoredAny>()?.is_some() {}
-            Ok(DEFAULT_TIMEOUT_SECS)
-        }
-        fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-            while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
-            Ok(DEFAULT_TIMEOUT_SECS)
-        }
-    }
-    deserializer.deserialize_any(TimeoutVisitor)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct TranslationSettings {
-    pub enabled: bool,
-    #[serde(deserialize_with = "ProviderKind::deserialize")]
-    pub provider: ProviderKind,
-    pub base_url: String,
-    pub model: String,
-    pub source_language: String,
-    pub target_language: String,
-    #[serde(default = "default_timeout", deserialize_with = "de_timeout")]
-    pub timeout_secs: u32,
-    pub headers: Vec<HeaderEntry>,
-    pub request_template: String,
-    pub response_pointer: String,
-}
-
-impl Default for TranslationSettings {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            provider: ProviderKind::GoogleGtx,
-            base_url: String::new(),
-            model: String::new(),
-            source_language: "auto".into(),
-            target_language: crate::translate::languages::DEFAULT_TARGET.into(),
-            timeout_secs: DEFAULT_TIMEOUT_SECS,
-            headers: Vec::new(),
-            request_template: String::new(),
-            response_pointer: String::new(),
         }
     }
 }
@@ -324,6 +115,7 @@ mod tests {
         for (raw, expected) in [
             ("google_gtx", ProviderKind::GoogleGtx),
             ("bing_web", ProviderKind::BingWeb),
+            ("index_translate", ProviderKind::IndexTranslate),
         ] {
             let parsed: OcrSettings = toml::from_str(&format!("[translation]\nprovider = \"{raw}\"\n")).unwrap();
             assert_eq!(parsed.translation.provider, expected);
@@ -351,5 +143,17 @@ timeout_secs = 999
         let parsed: OcrSettings = toml::from_str(raw).unwrap();
         assert_eq!(parsed.translation.provider, ProviderKind::CustomRest);
         assert_eq!(parsed.translation.timeout_secs, DEFAULT_TIMEOUT_SECS);
+    }
+
+    #[test]
+    fn screenshot_mode_is_tolerant_and_defaults_to_ocr_text() {
+        let old: OcrSettings = toml::from_str("[translation]\nprovider = \"index_translate\"\n").unwrap();
+        assert_eq!(old.translation.screenshot_mode, ScreenshotTranslateMode::OcrText);
+        let native: OcrSettings = toml::from_str("[translation]\nscreenshot_mode = \"native_image\"\n").unwrap();
+        assert_eq!(native.translation.screenshot_mode, ScreenshotTranslateMode::NativeImage);
+        let bad: OcrSettings =
+            toml::from_str("[translation]\nscreenshot_mode = \"future_mode\"\nenabled = true\n").unwrap();
+        assert_eq!(bad.translation.screenshot_mode, ScreenshotTranslateMode::OcrText);
+        assert!(bad.translation.enabled, "未知模式不得导致整份配置重置");
     }
 }

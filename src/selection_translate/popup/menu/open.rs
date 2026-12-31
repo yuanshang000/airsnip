@@ -145,6 +145,7 @@ pub(crate) fn open_more(instance: isize, anchor: SelRect, dpi: u32, work: RectPx
             ProviderKind::OpenAiCompatible => EK::TransProviderOpenAi.text(),
             ProviderKind::CustomRest => EK::TransProviderCustom.text(),
             ProviderKind::BingWeb => EK::TransProviderBing.text(),
+            ProviderKind::IndexTranslate => EK::TransProviderIndex.text(),
         };
         entries.push(Entry {
             label: label.to_string(),

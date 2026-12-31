@@ -63,6 +63,7 @@ pub(super) fn draw(pixmap: &mut Pixmap, panel: &Panel, row: &Row) {
         | RowId::WaterFont
         | RowId::WaterColor
         | RowId::TransProvider
+        | RowId::TransImageMode
         | RowId::TransTargetLang
         | RowId::SpeechTranslateLang
         | RowId::SelTargetLang
@@ -139,6 +140,7 @@ pub(super) fn on_click(panel: &mut Panel, id: RowId) -> bool {
         | RowId::WaterFont
         | RowId::WaterColor
         | RowId::TransProvider
+        | RowId::TransImageMode
         | RowId::TransTargetLang
         | RowId::SpeechTranslateLang
         | RowId::SelTargetLang

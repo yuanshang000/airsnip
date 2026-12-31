@@ -100,6 +100,10 @@ pub(super) fn paint_unified(
         OcrBody::Loading => ocr_segments.push((OverlayKey::OcrLoading.text(), body_font(scale), p.text_dim)),
         OcrBody::Text(text) => ocr_segments.push((text, body_font(scale), p.text)),
         OcrBody::Empty => ocr_segments.push((OverlayKey::OcrResultEmpty.text(), body_font(scale), p.text)),
+        OcrBody::NativeImage => {
+            ocr_segments.push((OverlayKey::OcrNativeImageTitle.text(), body_font(scale), p.text));
+            ocr_segments.push((OverlayKey::OcrNativeImageHint.text(), secondary_font(scale), p.text_dim));
+        }
         OcrBody::Error { title, hint } => {
             ocr_segments.push((title, body_font(scale), p.text));
             if !hint.is_empty() {
@@ -139,7 +143,12 @@ pub(super) fn paint_unified(
         OverlayKey::OcrPinWindow.text()
     };
     let mut ocr_specs: Vec<(WindowAction, &str, bool)> = Vec::new();
-    if !matches!(&model.ocr_body, OcrBody::Loading) {
+    if matches!(&model.ocr_body, OcrBody::NativeImage) {
+        ocr_specs.push((WindowAction::Pin, pin_label, true));
+        if model.ocr_settings {
+            ocr_specs.push((WindowAction::Settings, OverlayKey::OcrOpenSettings.text(), true));
+        }
+    } else if !matches!(&model.ocr_body, OcrBody::Loading) {
         ocr_specs.push((WindowAction::Copy, OverlayKey::OcrCopy.text(), text_ok));
         ocr_specs.push((WindowAction::SelectAll, OverlayKey::OcrSelectAll.text(), text_ok));
         ocr_specs.push((

@@ -45,13 +45,15 @@ This project is licensed under **GPL-3.0-only**. Copyright and credit for the or
 - Toolbar offers **OCR** and **Translate** actions after selection; `T` triggers OCR by default
 - OCR runs locally through an external **RapidOCRLite + PP-OCRv6** component; models are not statically bundled into the executable
 - Source text and translation appear in a shared borderless result window with source editing, retry, copy, target-language switching, always-on-top, dragging and resizing
-- Translation is **optional** and only sends OCR text (never screenshots) when you explicitly trigger it; supports Google GTX, Bing, OpenAI-compatible endpoints and custom REST providers
+- Translation is **optional** and only sends OCR text when you explicitly trigger it; supports Google GTX, Bing, OpenAI-compatible endpoints, custom REST providers and Bilibili Index-Translate (no API key required, with connection test)
+- Screenshot translation offers "local OCR + text translation" or "Index-Translate native image translation": the latter skips local OCR and **shows a confirmation dialog with the target URL before every image upload**; cancelling or declining sends nothing
 - API keys are encrypted with Windows DPAPI, never stored in plain text in config and never logged
 
 ### Voice input
 - Resident WebView2 + Web Speech API; **toggle mode by default** (press once to start, press again to stop)
 - Default hotkey `Right Alt`; can be changed to a key combination or a single pure modifier such as right `Alt`
 - Recognized text is injected into the focused app via `SendInput`; when no focus is available it can show a no-focus floating window or copy to the clipboard
+- Speech translation falls back to Bilibili Index-Translate with default settings (no API key) when Google GTX is the selected provider and the request fails; other providers are unchanged
 - First enablement shows a privacy notice and requires confirmation; the microphone is captured only while listening and stops on the next press
 - Requires the Windows WebView2 Runtime (normally preinstalled on Windows 11)
 
@@ -67,7 +69,7 @@ This project is licensed under **GPL-3.0-only**. Copyright and credit for the or
 - **Screenshots and annotation are processed entirely locally**; no screenshots are uploaded and there is no telemetry.
 - **Update checks**: the app can check for updates on startup according to settings; disable under Settings → About.
 - **OCR**: component downloads are user-initiated; once installed, recognition runs locally without uploading images. The OCR component package is not included in this repository and must be installed separately.
-- **Translation**: only when you explicitly translate, the OCR text is sent to the selected translation provider; check each provider's privacy policy.
+- **Translation**: text is sent only when you explicitly translate; if you use Index-Translate native image translation, a confirmation dialog showing the target URL appears before every screenshot upload, and declining or cancelling sends nothing; check each provider's privacy policy.
 - **Voice input**: uses an online speech recognition service. It requires network access and **audio is sent to a third-party online recognition service — it is not offline recognition**. The feature is off by default and requires consent on first use.
 - Screenshots and translation API keys are never written to logs; long-screenshot logs go to `%TEMP%\airsnip\` by default and can be deleted at any time.
 
@@ -160,7 +162,7 @@ The app runs with the highest available privilege for the current account. Admin
 <details>
 <summary><strong>Are screenshots uploaded?</strong></summary>
 
-No. Capture, annotation, long screenshots and local OCR run on your machine. Only OCR text is sent when you explicitly use translation; voice input requires network access and sends audio to a third-party online recognition service.
+Not by default. Capture, annotation, long screenshots and local OCR run on your machine. Only OCR text is sent when you explicitly use translation; if you choose Index-Translate native image translation, every screenshot upload requires confirmation with the target URL shown. Voice input requires network access and sends audio to a third-party online recognition service.
 </details>
 
 <details>

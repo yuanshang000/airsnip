@@ -13,6 +13,7 @@ pub(super) enum OcrBody {
     Loading,
     Text(String),
     Empty,
+    NativeImage,
     Error { title: String, hint: String },
 }
 
@@ -50,9 +51,12 @@ pub(super) fn build_unified_model() -> Option<UnifiedPaintModel> {
     }
     let no_text = OverlayKey::OcrTranslateNoText.text().to_string();
     let off = OverlayKey::OcrTranslateOff.text().to_string();
+    let full = Config::load();
+    let cfg = full.ocr.translation;
     let (ocr_body, ocr_retry, ocr_settings) = match view {
         OcrViewState::Hidden => return None,
         OcrViewState::Loading { .. } => (OcrBody::Loading, false, false),
+        OcrViewState::NativeImage { .. } => (OcrBody::NativeImage, false, false),
         OcrViewState::Text { .. } => {
             let text = state
                 .edited
@@ -71,9 +75,9 @@ pub(super) fn build_unified_model() -> Option<UnifiedPaintModel> {
             kind.needs_settings(),
         ),
     };
-    let source_present = state.current_source().is_some();
-    let full = Config::load();
-    let cfg = full.ocr.translation;
+    let native_image = matches!(view, OcrViewState::NativeImage { .. });
+    let source_present =
+        state.current_source().is_some() || (native_image && cfg.uses_native_image() && state.model.image().is_some());
     let snapshot = state.translation.snapshot();
     let provider_kind = snapshot.map(|s| s.settings.provider).unwrap_or(cfg.provider);
     let target_language = snapshot
@@ -121,6 +125,8 @@ fn error_body(error: &TranslateError) -> TransPanelBody {
         TranslateError::Timeout => simple(OverlayKey::OcrTimeout),
         TranslateError::Cancelled => TransPanelBody::Cancelled,
         TranslateError::Network => simple(OverlayKey::OcrErrorNetwork),
+        TranslateError::Http(429) => simple(OverlayKey::OcrErrorRateLimited),
+        TranslateError::Http(500..=599) => simple(OverlayKey::OcrErrorServer),
         TranslateError::Http(status) | TranslateError::Redirect(status) => TransPanelBody::Error {
             title: format!("{} (HTTP {status})", OverlayKey::OcrErrorHttp.text()),
             detail: None,
@@ -131,6 +137,7 @@ fn error_body(error: &TranslateError) -> TransPanelBody {
         | TranslateError::InvalidJson
         | TranslateError::InvalidPointer
         | TranslateError::MissingTranslation => simple(OverlayKey::OcrErrorResponseInvalid),
+        TranslateError::ImageEncode => simple(OverlayKey::OcrErrorInvalidImage),
     }
 }
 
@@ -148,6 +155,7 @@ fn provider_label(provider: ProviderKind) -> &'static str {
         ProviderKind::CustomRest => EK::TransProviderCustom.text(),
         ProviderKind::GoogleGtx => EK::TransProviderGoogle.text(),
         ProviderKind::BingWeb => EK::TransProviderBing.text(),
+        ProviderKind::IndexTranslate => EK::TransProviderIndex.text(),
     }
 }
 
@@ -177,4 +185,41 @@ fn field_reason(field: &FieldError) -> String {
         }
     };
     key.text().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn title(error: &TranslateError) -> String {
+        match error_body(error) {
+            TransPanelBody::Error { title, .. } => title,
+            _ => panic!("expected error body for {error:?}"),
+        }
+    }
+
+    #[test]
+    fn rate_limit_and_server_errors_have_dedicated_localized_titles() {
+        assert_eq!(
+            title(&TranslateError::Http(429)),
+            OverlayKey::OcrErrorRateLimited.text()
+        );
+        for status in [500u16, 502, 503, 504] {
+            assert_eq!(title(&TranslateError::Http(status)), OverlayKey::OcrErrorServer.text());
+        }
+        assert!(title(&TranslateError::Http(400)).contains("HTTP 400"));
+        assert_eq!(title(&TranslateError::Timeout), OverlayKey::OcrTimeout.text());
+        assert_eq!(
+            title(&TranslateError::EmptyTranslation),
+            OverlayKey::OcrErrorEmptyTranslation.text()
+        );
+        assert_eq!(
+            title(&TranslateError::InvalidJson),
+            OverlayKey::OcrErrorResponseInvalid.text()
+        );
+        assert_eq!(
+            title(&TranslateError::ImageEncode),
+            OverlayKey::OcrErrorInvalidImage.text()
+        );
+    }
 }

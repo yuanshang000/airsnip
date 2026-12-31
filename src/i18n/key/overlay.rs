@@ -136,6 +136,15 @@ keys!(
         OcrErrorNetwork,
         OcrErrorHttp,
         OcrErrorConfig,
+        /// 原生图片翻译状态卡片与确认提示（ADR 0075）。
+        OcrNativeImageTitle,
+        OcrNativeImageHint,
+        OcrImageUploadConfirmTitle,
+        /// `{url}`
+        OcrImageUploadConfirm,
+        OcrErrorRateLimited,
+        OcrErrorServer,
+        OcrFieldImageMode,
         /// 翻译结果窗口关闭按钮（与「取消」区分）。
         OcrClose,
         /// 翻译未开启时的禁用原因（TR-01）。

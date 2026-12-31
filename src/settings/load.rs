@@ -127,6 +127,7 @@ mod tests {
             ("bing_web", ProviderKind::BingWeb),
             ("openai_compatible", ProviderKind::OpenAiCompatible),
             ("custom_rest", ProviderKind::CustomRest),
+            ("index_translate", ProviderKind::IndexTranslate),
         ] {
             let cfg = Config::parse_with_migrations(&format!("[ocr.translation]\nprovider = \"{raw}\"\n"));
             assert_eq!(

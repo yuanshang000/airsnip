@@ -80,6 +80,7 @@ pub enum TranslateError {
     InvalidPointer,
     MissingTranslation,
     EmptyTranslation,
+    ImageEncode,
 }
 
 impl TranslateError {
@@ -115,6 +116,7 @@ impl fmt::Display for TranslateError {
             Self::InvalidPointer => f.write_str("translation response pointer is invalid"),
             Self::MissingTranslation => f.write_str("translation response has no valid text"),
             Self::EmptyTranslation => f.write_str("translation response text is empty"),
+            Self::ImageEncode => f.write_str("translation image could not be encoded"),
         }
     }
 }

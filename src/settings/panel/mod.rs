@@ -25,6 +25,8 @@ mod surface;
 mod textbox;
 mod theme_watch;
 mod toolbar_page;
+mod trans_select;
+mod trans_test;
 mod transpage;
 mod update;
 mod waterpage;
@@ -98,6 +100,8 @@ pub struct Panel {
     pub(super) has_api_key: bool,
     /// 用户刚尝试开启翻译但校验失败：保持显示字段错误直到修正或关闭。
     pub(super) trans_show_errors: bool,
+    /// 翻译服务连接测试状态（后台线程更新，经 WM_TRANS_TEST 通知刷新）。
+    pub(in crate::settings::panel) trans_test: Arc<Mutex<trans_test::TestState>>,
     /// OCR 组件管理状态（后台操作线程更新，经 WM_COMPONENT_STATE 通知刷新）。
     pub(in crate::settings::panel) comp: Arc<Mutex<compop::OcrUiState>>,
     /// 子页签悬停项（与行悬停分开：页签不是行）。
@@ -165,6 +169,7 @@ impl Panel {
             trans_tab: controls::TransTab::General,
             has_api_key: false,
             trans_show_errors: false,
+            trans_test: Arc::new(Mutex::new(trans_test::TestState::idle())),
             comp: Arc::new(Mutex::new(compop::OcrUiState::empty())),
             tab_hover: None,
             select_scroll: 0,
@@ -181,6 +186,9 @@ impl Panel {
 
 impl Drop for Panel {
     fn drop(&mut self) {
+        if let Ok(mut st) = self.trans_test.lock() {
+            st.invalidate();
+        }
         unsafe {
             if !self.dib_bmp.0.is_null() {
                 let _ = DeleteObject(self.dib_bmp.into());
@@ -221,6 +229,7 @@ pub fn run(app: &mut App) {
         trans_tab: controls::TransTab::General,
         has_api_key: transpage::key_present(),
         trans_show_errors: false,
+        trans_test: Arc::new(Mutex::new(trans_test::TestState::idle())),
         comp: ocrpage::global_state(),
         tab_hover: None,
         select_scroll: 0,
@@ -356,6 +365,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         // 后台组件操作（检查 / 下载 / 安装 / 回滚 / 卸载）状态变更：读本地状态并重绘
         compop::WM_COMPONENT_STATE => {
             ocrpage::refresh_local(panel);
+            surface::repaint_full(hwnd, panel);
+            LRESULT(0)
+        }
+        // 后台翻译连接测试状态变更：重绘翻译页
+        trans_test::WM_TRANS_TEST => {
             surface::repaint_full(hwnd, panel);
             LRESULT(0)
         }

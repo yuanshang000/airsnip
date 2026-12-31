@@ -3,10 +3,8 @@
 //! 自绘窗口（tiny-skia + DirectWrite）；识别在共享 OcrService worker 中执行，
 //! 翻译与原文解耦：同一窗口展示两张卡片，翻译失败不影响原文显示与复制。
 
-use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowRect, PostMessageW, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, WM_APP,
-};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
 use crate::ocr::result_state::shared;
 use crate::ocr::window_ui::post_message;
@@ -51,8 +49,25 @@ pub(crate) fn start(image: RgbImage, anchor: (i32, i32)) {
     spawn_recognition(generation, image);
 }
 
-/// 工具栏「翻译」入口：同一裁剪已有 OCR 文本时直接翻译（不重复识别）；否则先识别，完成后自动翻译。
+/// 工具栏「翻译」入口：Index-Translate 原生图片模式直接使用截图（不运行本地 OCR）；
+/// 其它模式同一裁剪已有 OCR 文本时直接翻译（不重复识别），否则先识别，完成后自动翻译。
 pub(crate) fn start_translate(image: RgbImage, anchor: (i32, i32)) {
+    let native_mode = Config::load().ocr.translation.uses_native_image();
+    let has_cached = shared()
+        .lock()
+        .ok()
+        .is_some_and(|state| state.cached_crop(&image).is_some());
+    match super::result_route::translate_route(native_mode, has_cached) {
+        super::result_route::TranslateRoute::NativeImage => {
+            start_with_native_image(image, anchor);
+            return;
+        }
+        super::result_route::TranslateRoute::RecognizeThenTranslate => {
+            start_with_translate(image, anchor);
+            return;
+        }
+        super::result_route::TranslateRoute::CachedText => {}
+    }
     if let Ok(mut state) = shared().lock()
         && state.cached_crop(&image).is_some()
     {
@@ -70,6 +85,27 @@ pub(crate) fn start_translate(image: RgbImage, anchor: (i32, i32)) {
         return;
     }
     start_with_translate(image, anchor);
+}
+
+/// 原生图片翻译入口：只保存截图并进入原生图片态，实际请求由结果窗口翻译动作显式确认后发起。
+fn start_with_native_image(image: RgbImage, anchor: (i32, i32)) {
+    let Ok(mut state) = shared().lock() else {
+        return;
+    };
+    result_translate::close_trans_window(&mut state);
+    state.source = super::result_state::Source::Ocr;
+    state.anchor = anchor;
+    state.ocr_local_error = false;
+    state.ocr_reposition = true;
+    state.pending_translate = false;
+    state.translation_requested = true;
+    state.topmost = true;
+    state.reset_for_new_ocr();
+    let _generation = state.model.begin_native_image(image);
+    ensure_ocr_window(&mut state);
+    show_result_window(&state);
+    drop(state);
+    result_translate::start_translation();
 }
 
 fn start_with_translate(image: RgbImage, anchor: (i32, i32)) {
@@ -114,16 +150,18 @@ pub(crate) fn show_local_error(anchor: (i32, i32)) {
     show_result_window(&state);
 }
 
+/// 只刷新已打开的结果窗口，不触发任何翻译请求（原生图片模式切换目标语言时先刷新再显式确认上传）。
+pub(crate) fn refresh_window() {
+    if let Ok(state) = shared().lock()
+        && state.ocr_hwnd != 0
+    {
+        post_message(state.ocr_hwnd, MSG_REFRESH);
+    }
+}
+
 /// 设置保存后通知已打开的结果窗口刷新（翻译开关/配置/引擎名称实时生效，TR-02/SET-05）。
 pub(crate) fn notify_settings_changed() {
-    {
-        let Ok(state) = shared().lock() else {
-            return;
-        };
-        if state.ocr_hwnd != 0 {
-            post_message(state.ocr_hwnd, MSG_REFRESH);
-        }
-    }
+    refresh_window();
     result_translate::maybe_retranslate_on_settings_changed();
 }
 
@@ -251,43 +289,4 @@ pub(super) fn cleanup_all() {
     state.topmost = true;
 }
 
-/// 计算外框尺寸并把窗口左上角夹进选区所在显示器的工作区（RES-02）。
-pub(super) fn outer_geometry(anchor: (i32, i32), client_w: i32, client_h: i32) -> (i32, i32, i32, i32) {
-    // 无边框窗口客户区覆盖整个窗口，外框尺寸即客户区尺寸（不再叠加系统标题栏 / 边框）。
-    let (w, h) = (client_w, client_h);
-    let work = crate::app::work_area_at(anchor.0, anchor.1);
-    let (x, y) = crate::ocr::place_result_window(
-        anchor,
-        (work.left, work.top, work.right - work.left, work.bottom - work.top),
-        (w, h),
-    );
-    (x, y, w, h)
-}
-
-/// 复用窗口时按最新选区所在显示器重新夹取位置。
-pub(super) fn reposition_if_needed(window: HWND) {
-    let needs = {
-        let Ok(mut state) = shared().lock() else {
-            return;
-        };
-        if !state.ocr_reposition {
-            return;
-        }
-        state.ocr_reposition = false;
-        state.anchor
-    };
-    unsafe {
-        let mut rect = RECT::default();
-        if GetWindowRect(window, &mut rect).is_err() {
-            return;
-        }
-        let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
-        let work = crate::app::work_area_at(needs.0, needs.1);
-        let (x, y) = crate::ocr::place_result_window(
-            needs,
-            (work.left, work.top, work.right - work.left, work.bottom - work.top),
-            (w, h),
-        );
-        let _ = SetWindowPos(window, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
-    }
-}
+pub(super) use super::result_place::{outer_geometry, reposition_if_needed};

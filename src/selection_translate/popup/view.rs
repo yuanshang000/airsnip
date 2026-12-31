@@ -94,6 +94,7 @@ fn provider_label(provider: crate::settings::ProviderKind) -> String {
         P::CustomRest => EK::TransProviderCustom.text(),
         P::GoogleGtx => EK::TransProviderGoogle.text(),
         P::BingWeb => EK::TransProviderBing.text(),
+        P::IndexTranslate => EK::TransProviderIndex.text(),
     }
     .to_string()
 }

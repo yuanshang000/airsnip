@@ -238,6 +238,8 @@ pub enum RowId {
     TransSourceLang,
     TransTargetLang,
     TransTimeout,
+    TransImageMode,
+    TransTest,
     TransApiKey,
     TransClearKey,
     TransErrors,

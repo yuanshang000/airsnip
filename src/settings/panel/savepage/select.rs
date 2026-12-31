@@ -49,16 +49,14 @@ pub(super) fn select_options(_panel: &Panel, id: RowId) -> Vec<Opt> {
         RowId::WaterColor => (0..crate::editor::palette::QUICK.len())
             .map(|i| Opt::Borrowed(color_name(i)))
             .collect(),
-        RowId::TransProvider => super::super::transpage::provider_options()
-            .into_iter()
-            .map(Opt::Borrowed)
-            .collect(),
-        // 目标语言（Google 翻译支持的完整语言表，顺序见 `translate::languages`）
-        RowId::TransTargetLang => crate::translate::languages::names()
-            .iter()
-            .copied()
-            .map(Opt::Borrowed)
-            .collect(),
+        // Provider / 截图翻译方式 / 目标语言：候选与写回见 `trans_select`
+        RowId::TransProvider | RowId::TransImageMode | RowId::TransTargetLang => {
+            super::super::trans_select::options(id)
+                .unwrap_or_default()
+                .into_iter()
+                .map(Opt::Borrowed)
+                .collect()
+        }
         RowId::SpeechTranslateLang => crate::translate::languages::names()
             .iter()
             .copied()
@@ -173,9 +171,8 @@ pub(super) fn select_index(panel: &Panel, id: RowId) -> usize {
                 .position(|q| q[..3] == c[..3])
                 .unwrap_or(usize::MAX)
         }
-        RowId::TransProvider => super::super::transpage::provider_index(panel.config.ocr.translation.provider),
-        RowId::TransTargetLang => {
-            crate::translate::languages::index_of(&panel.config.ocr.translation.target_language).unwrap_or(0)
+        RowId::TransProvider | RowId::TransImageMode | RowId::TransTargetLang => {
+            super::super::trans_select::index(panel, id).unwrap_or(0)
         }
         RowId::SpeechTranslateLang => crate::translate::languages::index_of(&panel.config.speech.translate_target)
             .unwrap_or_else(|| crate::translate::languages::index_of("en").unwrap_or(0)),
@@ -241,19 +238,11 @@ pub(super) fn apply_option(panel: &mut Panel, id: RowId, index: usize) {
             Some(c) => panel.config.watermark.color = *c,
             None => return,
         },
-        RowId::TransProvider => match super::super::transpage::provider_from_index(index) {
-            Some(p) => {
-                if panel.config.ocr.translation.provider != p {
-                    panel.config.ocr.translation.provider = p;
-                    panel.config_dirty = true;
-                }
+        RowId::TransProvider | RowId::TransImageMode | RowId::TransTargetLang => {
+            if super::super::trans_select::apply(panel, id, index).is_none() {
+                return;
             }
-            None => return,
-        },
-        RowId::TransTargetLang => match crate::translate::languages::LANGUAGES.get(index) {
-            Some(code) => panel.config.ocr.translation.target_language = (*code).to_string(),
-            None => return,
-        },
+        }
         RowId::SpeechTranslateLang => match crate::translate::languages::LANGUAGES.get(index) {
             Some(code) => panel.config.speech.translate_target = (*code).to_string(),
             None => return,

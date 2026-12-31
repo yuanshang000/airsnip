@@ -45,6 +45,10 @@ pub(super) fn on_click(panel: &mut Panel, id: RowId) -> bool {
             }
             true
         }
+        RowId::TransTest => {
+            test_connection(panel);
+            true
+        }
         RowId::TransBaseUrl
         | RowId::TransModel
         | RowId::TransSourceLang
@@ -160,6 +164,20 @@ pub(super) fn draw_readonly(pixmap: &mut Pixmap, panel: &Panel, row: &Row) -> bo
             }
             if !dedup.is_empty() {
                 (dedup.join(" · "), ERROR_INK)
+            } else if let Some((text, tone)) = super::trans_test::status_text(super::trans_test::status(panel)) {
+                let color = match tone {
+                    super::trans_test::StatusTone::Dim => panel.palette.text_dim,
+                    super::trans_test::StatusTone::Ok => panel.palette.accent,
+                    super::trans_test::StatusTone::Error => ERROR_INK,
+                };
+                (text.to_string(), color)
+            } else if panel.config.ocr.translation.provider == ProviderKind::IndexTranslate {
+                let hint = if panel.config.ocr.translation.uses_native_image() {
+                    EK::TransIndexImageHint.text()
+                } else {
+                    EK::TransIndexTextHint.text()
+                };
+                (hint.to_string(), panel.palette.text_dim)
             } else if panel.config.ocr.translation.enabled {
                 (EK::TransValid.text().to_string(), panel.palette.accent)
             } else {
@@ -176,12 +194,31 @@ pub(super) fn draw_readonly(pixmap: &mut Pixmap, panel: &Panel, row: &Row) -> bo
     true
 }
 
-/// 翻译页按钮（清除密钥）：无已保存密钥时置灰。
+/// 翻译页按钮：清除密钥无已保存密钥时置灰；测试连接在测试中禁用并显示进行中文案。
 pub(super) fn button_state(panel: &Panel, id: RowId) -> Option<(String, bool, bool)> {
     match id {
         RowId::TransClearKey => Some((EK::TransClearKey.text().to_string(), panel.has_api_key, false)),
+        RowId::TransTest => {
+            let testing = super::trans_test::status(panel) == super::trans_test::TestStatus::Testing;
+            let text = if testing {
+                EK::TransTesting.text()
+            } else {
+                EK::TransTestBtn.text()
+            };
+            Some((text.to_string(), !testing, false))
+        }
         _ => None,
     }
+}
+
+/// 点击「测试连接」：先按当前工作副本做配置校验，合法才在后台发起固定探针请求。
+pub(super) fn test_connection(panel: &mut Panel) {
+    let errors = validate_translation_settings(&panel.config.ocr.translation, panel.has_api_key);
+    if !errors.is_empty() {
+        panel.trans_show_errors = true;
+        return;
+    }
+    super::trans_test::start(panel);
 }
 
 /// Provider 下拉选项（顺序与 `ProviderKind::ALL` 一致）。
@@ -193,6 +230,7 @@ pub(super) fn provider_options() -> Vec<&'static str> {
             ProviderKind::OpenAiCompatible => EK::TransProviderOpenAi.text(),
             ProviderKind::CustomRest => EK::TransProviderCustom.text(),
             ProviderKind::BingWeb => EK::TransProviderBing.text(),
+            ProviderKind::IndexTranslate => EK::TransProviderIndex.text(),
         })
         .collect()
 }
@@ -381,6 +419,70 @@ mod tests {
             }
         }
         assert!(drew, "内置提示应可绘制");
+    }
+
+    #[test]
+    fn index_provider_hides_api_key_and_offers_image_mode_and_connection_test() {
+        let mut p = panel();
+        p.config.ocr.translation.provider = ProviderKind::IndexTranslate;
+        p.config.ocr.translation.target_language = "zh-Hans".into();
+        p.has_api_key = false;
+        toggle_enabled(&mut p);
+        assert!(p.config.ocr.translation.enabled, "Index-Translate 无需密钥即可开启");
+        assert!(active_errors(&p).is_empty());
+        let layout = p.layout();
+        let ids: Vec<RowId> = layout
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Row(row) => Some(row.id),
+                _ => None,
+            })
+            .collect();
+        for expected in [
+            RowId::TransBaseUrl,
+            RowId::TransModel,
+            RowId::TransImageMode,
+            RowId::TransTest,
+            RowId::TransErrors,
+        ] {
+            assert!(ids.contains(&expected), "Index 页缺少 {expected:?}");
+        }
+        assert!(!ids.contains(&RowId::TransApiKey), "Index 不显示 API Key 输入");
+        assert!(!ids.contains(&RowId::TransClearKey), "Index 不显示清除密钥按钮");
+
+        assert_eq!(s_text(transpage_button(&p, RowId::TransTest)), EK::TransTestBtn.text());
+        assert!(transpage_button(&p, RowId::TransTest).1);
+        p.trans_test.lock().unwrap().status = super::super::trans_test::TestStatus::Testing;
+        let (text, enabled, _) = transpage_button(&p, RowId::TransTest);
+        assert_eq!(text, EK::TransTesting.text());
+        assert!(!enabled, "测试进行中应禁用按钮");
+        p.trans_test.lock().unwrap().status = super::super::trans_test::TestStatus::Ok;
+
+        let mut pixmap = tiny_skia::Pixmap::new(840, 552).unwrap();
+        let mut drew = false;
+        for item in &layout.items {
+            if let Item::Row(row) = item {
+                drew |= draw_readonly(&mut pixmap, &p, row);
+            }
+        }
+        assert!(drew, "Index 提示与测试状态应可绘制");
+        assert_eq!(
+            super::super::textbox::text_of(&p, RowId::TransBaseUrl),
+            crate::settings::INDEX_TRANSLATE_DEFAULT_BASE_URL
+        );
+        assert_eq!(
+            super::super::textbox::text_of(&p, RowId::TransModel),
+            crate::settings::INDEX_TRANSLATE_DEFAULT_MODEL
+        );
+    }
+
+    fn transpage_button(panel: &Panel, id: RowId) -> (String, bool, bool) {
+        button_state(panel, id).unwrap()
+    }
+
+    fn s_text(value: (String, bool, bool)) -> String {
+        value.0
     }
 
     #[test]

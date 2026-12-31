@@ -21,13 +21,22 @@ pub fn validate_translation_settings(settings: &TranslationSettings, has_api_key
         errors.push(FieldError::TimeoutOutOfRange)
     }
     if !settings.provider.is_builtin() {
-        if !settings.base_url.trim().to_ascii_lowercase().starts_with("https://") {
+        if !settings
+            .effective_base_url()
+            .trim()
+            .to_ascii_lowercase()
+            .starts_with("https://")
+        {
             errors.push(FieldError::BaseUrlNotHttps)
         }
-        if settings.provider == ProviderKind::OpenAiCompatible && settings.model.trim().is_empty() {
+        if matches!(
+            settings.provider,
+            ProviderKind::OpenAiCompatible | ProviderKind::IndexTranslate
+        ) && settings.effective_model().trim().is_empty()
+        {
             errors.push(FieldError::ModelEmpty)
         }
-        if settings.enabled && !has_api_key {
+        if settings.enabled && settings.provider.requires_api_key() && !has_api_key {
             errors.push(FieldError::ApiKeyMissing)
         }
     }

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::ocr::{OcrLine, OcrRect};
-use crate::settings::{HeaderEntry, ProviderKind, TranslationSettings};
+use crate::settings::{HeaderEntry, ProviderKind, ScreenshotTranslateMode, TranslationSettings};
 
 static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
 
@@ -44,6 +44,7 @@ pub fn openai_settings() -> TranslationSettings {
         headers: Vec::new(),
         request_template: String::new(),
         response_pointer: String::new(),
+        screenshot_mode: ScreenshotTranslateMode::OcrText,
     }
 }
 
@@ -64,5 +65,6 @@ pub fn custom_settings() -> TranslationSettings {
         request_template:
             r#"{"model":"{{model}}","text":"{{text}}","from":"{{source_language}}","to":"{{target_language}}"}"#.into(),
         response_pointer: "/translation".into(),
+        screenshot_mode: ScreenshotTranslateMode::OcrText,
     }
 }

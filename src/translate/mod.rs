@@ -5,6 +5,8 @@ mod backend;
 mod builtin;
 mod error;
 mod http;
+mod index_image;
+mod index_translate;
 pub mod languages;
 mod model;
 mod pointer;
@@ -14,10 +16,14 @@ mod service;
 mod validation;
 mod winhttp;
 
-pub use backend::RestTranslationBackend;
+pub use backend::{ImageTranslationBackend, RestTranslationBackend};
 pub use error::{FieldError, TranslateError};
 pub use http::{
     HttpMethod, HttpRequest, HttpResponse, HttpTransport, parse_translation_response, send_request, send_translation,
+};
+pub use index_image::{base64_encode, build_image_prompt, build_index_image_payload, encode_png, png_data_url};
+pub use index_translate::{
+    build_index_text_request, build_text_prompt, language_name_zh, parse_index_response, strip_thinking,
 };
 pub use model::{
     TranslateViewState, TranslateWindowFontSizes, TranslationModel, TranslationSnapshot, translation_window_font_sizes,

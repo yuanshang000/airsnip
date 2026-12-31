@@ -7,13 +7,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::ocr::OcrViewState;
 use crate::ocr::result_state::{State, shared};
+use crate::ocr::result_upload::confirm_image_upload;
 use crate::ocr::result_window::MSG_REFRESH;
 use crate::ocr::window_ui::post_message;
-use crate::settings::Config;
+use crate::settings::{Config, ProviderKind};
 use crate::translate::{
-    RestTranslationBackend, SecretStore, TranslateError, TranslateViewState, TranslationRequest, TranslationToken,
-    WinHttpTransport, run_with_timeout, validate_translation_settings,
+    ImageTranslationBackend, RestTranslationBackend, SecretStore, TranslateError, TranslateViewState,
+    TranslationBackend, TranslationRequest, TranslationSnapshot, TranslationToken, WinHttpTransport, run_with_timeout,
+    validate_translation_settings,
 };
 
 fn refresh(state: &State) {
@@ -22,7 +25,17 @@ fn refresh(state: &State) {
     }
 }
 
-/// 点击翻译 / 重新翻译：始终基于当前原文与当前设置发起一次新请求。
+fn cancel_in_flight(state: &mut State) {
+    if let Some(token) = state.token.take() {
+        token.cancel();
+    }
+    if let TranslateViewState::Loading { generation } = *state.translation.state() {
+        state.translation.cancel(generation);
+    }
+}
+
+/// 点击翻译 / 重新翻译：始终基于当前原文或截图与当前设置发起一次新请求。
+/// 原生图片翻译会在上传前弹确认框，拒绝或配置无效时不发送任何内容。
 pub(super) fn start_translation() {
     let full = Config::load();
     let api_key = SecretStore::load_api_key(&Config::config_dir());
@@ -33,26 +46,64 @@ pub(super) fn start_translation() {
     let settings = full.ocr.translation;
     let errors = validate_translation_settings(&settings, has_key);
     state.translation_requested = true;
-    let Some(source) = state.current_source() else {
+    let native = matches!(state.model.state(), OcrViewState::NativeImage { .. });
+    if native {
+        if !settings.uses_native_image() {
+            refresh(&state);
+            return;
+        }
+    } else if state.current_source().is_none() {
         refresh(&state);
         return;
-    };
+    }
     if !settings.enabled {
         refresh(&state);
         return;
     }
-    if let Some(token) = state.token.take() {
-        token.cancel();
-    }
-    if let TranslateViewState::Loading { generation } = *state.translation.state() {
-        state.translation.cancel(generation);
-    }
     if let Some(error) = errors.into_iter().next() {
+        cancel_in_flight(&mut state);
         state.translation.fail(TranslateError::Config(error));
         refresh(&state);
         return;
     }
-    let api_key = api_key.unwrap_or_default();
+    if native {
+        let Some(image) = state.model.image().cloned() else {
+            refresh(&state);
+            return;
+        };
+        let owner = state.ocr_hwnd;
+        drop(state);
+        if !confirm_image_upload(owner, &settings) {
+            return;
+        }
+        let Ok(mut state) = shared().lock() else {
+            return;
+        };
+        if !matches!(state.model.state(), OcrViewState::NativeImage { .. }) || state.model.image() != Some(&image) {
+            return;
+        }
+        cancel_in_flight(&mut state);
+        let Some((generation, snapshot)) = state.translation.start_image(image, &settings, has_key) else {
+            refresh(&state);
+            return;
+        };
+        let token = TranslationToken::default();
+        state.token = Some(token.clone());
+        refresh(&state);
+        drop(state);
+        spawn_translation(generation, snapshot, String::new(), token);
+        return;
+    }
+    let Some(source) = state.current_source() else {
+        refresh(&state);
+        return;
+    };
+    cancel_in_flight(&mut state);
+    let api_key = if settings.provider == ProviderKind::IndexTranslate {
+        String::new()
+    } else {
+        api_key.unwrap_or_default()
+    };
     let Some((generation, snapshot)) = state.translation.start(source, &settings, has_key) else {
         refresh(&state);
         return;
@@ -69,26 +120,26 @@ pub(super) fn retry_translation() {
     start_translation();
 }
 
-fn spawn_translation(
-    generation: u64,
-    snapshot: crate::translate::TranslationSnapshot,
-    api_key: String,
-    token: TranslationToken,
-) {
+fn spawn_translation(generation: u64, snapshot: TranslationSnapshot, api_key: String, token: TranslationToken) {
     let worker_token = token.clone();
     let spawned = std::thread::Builder::new()
         .name("airsnip-translation-ui".into())
         .spawn(move || {
-            let settings = snapshot.settings;
+            let TranslationSnapshot {
+                source_text,
+                source_image,
+                settings,
+            } = snapshot;
             let request = TranslationRequest {
-                text: snapshot.source_text,
+                text: source_text,
                 source_language: Some(settings.source_language.clone()),
                 target_language: settings.target_language.clone(),
             };
-            let backend = Arc::new(RestTranslationBackend::new(
-                settings.clone(),
-                Arc::new(WinHttpTransport),
-            ));
+            let transport = Arc::new(WinHttpTransport);
+            let backend: Arc<dyn TranslationBackend> = match source_image {
+                Some(image) => Arc::new(ImageTranslationBackend::new(settings.clone(), image, transport)),
+                None => Arc::new(RestTranslationBackend::new(settings.clone(), transport)),
+            };
             let outcome = run_with_timeout(
                 backend,
                 request,
@@ -138,12 +189,7 @@ pub(super) fn cancel_translation() {
     let Ok(mut state) = shared().lock() else {
         return;
     };
-    if let Some(token) = state.token.take() {
-        token.cancel();
-    }
-    if let TranslateViewState::Loading { generation } = *state.translation.state() {
-        state.translation.cancel(generation);
-    }
+    cancel_in_flight(&mut state);
     // 取消也中止「先识别再自动翻译」的挂起意图，避免识别完成后又自动发起。
     state.pending_translate = false;
     refresh(&state);
@@ -174,7 +220,35 @@ pub(super) fn set_target_language(code: &str) {
     }
     cfg.ocr.translation.target_language = code.to_string();
     cfg.save();
-    crate::ocr::result_window::notify_settings_changed();
+    let native_open = shared().lock().ok().is_some_and(|state| {
+        state.translation_requested && matches!(state.model.state(), OcrViewState::NativeImage { .. })
+    });
+    if native_open {
+        // 目标语言切换属于用户显式操作：原生图片模式先刷新，再走带上传确认的重译。
+        crate::ocr::result_window::refresh_window();
+        start_translation();
+    } else {
+        crate::ocr::result_window::notify_settings_changed();
+    }
+}
+
+/// 自动重译总开关：原生图片结果一律不在设置变化时自动上传。
+fn should_auto_retranslate(
+    native_image: bool,
+    translation_requested: bool,
+    has_source: bool,
+    enabled: bool,
+    snapshot_changed: bool,
+    config_error: bool,
+) -> bool {
+    !native_image
+        && should_retranslate(
+            translation_requested,
+            has_source,
+            enabled,
+            snapshot_changed,
+            config_error,
+        )
 }
 
 /// 设置变化后是否需要基于当前原文重译（只重启翻译，不重新 OCR）。
@@ -203,7 +277,14 @@ pub(super) fn maybe_retranslate_on_settings_changed() {
                 ..
             }
         );
-        should_retranslate(
+        // 原生图片模式不得在设置保存后自动上传截图：仅刷新窗口，由用户点击重试并确认。
+        let native_image = matches!(state.model.state(), OcrViewState::NativeImage { .. })
+            || state
+                .translation
+                .snapshot()
+                .is_some_and(|snap| snap.source_image.is_some());
+        should_auto_retranslate(
+            native_image,
             state.translation_requested,
             state.current_source().is_some(),
             cfg.enabled,
@@ -220,6 +301,14 @@ pub(super) fn maybe_retranslate_on_settings_changed() {
 mod tests {
     use super::*;
     use crate::ocr::result_state::State;
+
+    #[test]
+    fn native_image_never_auto_retranslates_on_settings_change() {
+        assert!(!should_auto_retranslate(true, true, true, true, true, false));
+        assert!(!should_auto_retranslate(true, true, true, true, false, true));
+        assert!(should_auto_retranslate(false, true, true, true, true, false));
+        assert!(should_auto_retranslate(false, true, true, true, false, true));
+    }
 
     #[test]
     fn retranslate_decision_requires_open_panel_source_and_enabled() {

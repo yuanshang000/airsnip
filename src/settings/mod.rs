@@ -10,12 +10,14 @@ mod load;
 pub mod location;
 pub mod ocr;
 pub mod panel;
+mod provider;
 pub mod quick_save;
 pub mod selection;
 mod swatch;
 pub mod text;
 pub mod toolbar;
 mod toolbar_config;
+mod translation;
 mod types;
 pub mod watermark;
 
@@ -29,7 +31,10 @@ use crate::i18n::LangPref;
 pub use types::UpdateMode;
 
 pub use hotkey::{HotkeyConfig, ToolKeys, UNBOUND};
-pub use ocr::{HeaderEntry, OcrSettings, ProviderKind, TranslationSettings};
+pub use ocr::{
+    HeaderEntry, INDEX_TRANSLATE_DEFAULT_BASE_URL, INDEX_TRANSLATE_DEFAULT_MODEL, INDEX_TRANSLATE_USER_AGENT,
+    OcrSettings, ProviderKind, ScreenshotTranslateMode, TranslationSettings,
+};
 pub use quick_save::{ExistingFile, QuickSaveConfig, SaveFormat};
 pub use selection::SelectionTranslateSettings;
 pub use swatch::{de_swatches, default_swatches};

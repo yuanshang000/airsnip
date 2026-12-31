@@ -34,6 +34,7 @@ ADR 0035 因 WinRT OCR 精度、常驻开销与需求膨胀撤掉了 OCR / 翻�
 - 默认 Provider 为内置 Google GTX（`google_gtx`），同时支持内置 Bing 网页接口、OpenAI Compatible 与自定义 REST Provider，使用 WinHTTP（ADR 0071）；加载配置时保留所有已知 Provider 取值，未知值回落默认 Google GTX（ADR 0047）。
 - API Key 用 Windows DPAPI 加密保存，不写入明文 `config.toml`、不写日志、不上传。
 - 仅发送 OCR 文本；超时、取消、HTTP 错误不得影响 OCR 原文显示。
+- 例外：ADR 0075 的 Index-Translate 原生图片模式可在用户显式触发并每次确认上传后发送选区截图（PNG Base64），不经过本地 OCR；其余 Provider 与场景仍只发送文本。
 - 首期不承诺表格、公式或版式重建。
 
 ### 4. 统一结果窗口与新 UI

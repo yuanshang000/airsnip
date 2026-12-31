@@ -62,6 +62,10 @@ pub enum OcrViewState {
     Empty {
         generation: u64,
     },
+    /// Index-Translate 原生图片翻译：不运行本地 OCR，直接展示说明并翻译截图。
+    NativeImage {
+        generation: u64,
+    },
     Error {
         generation: u64,
         kind: OcrErrorKind,
@@ -160,8 +164,23 @@ impl OcrResultModel {
         self.generation
     }
 
+    /// 原生图片翻译：保存截图并进入原生图片态，不经过本地 OCR。
+    pub fn begin_native_image(&mut self, image: RgbImage) -> u64 {
+        self.generation += 1;
+        self.translation_epoch += 1;
+        self.image = Some(image);
+        self.state = OcrViewState::NativeImage {
+            generation: self.generation,
+        };
+        self.generation
+    }
+
     /// 重试当前请求（组件缺失或可重试错误）：使用内存中保留的同一裁剪。
+    /// 原生图片态与关闭态不提供本地 OCR 重试。
     pub fn begin_retry(&mut self) -> Option<(u64, RgbImage)> {
+        if matches!(self.state, OcrViewState::NativeImage { .. } | OcrViewState::Hidden) {
+            return None;
+        }
         let image = self.image.clone()?;
         Some((self.begin(image.clone()), image))
     }

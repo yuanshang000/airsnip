@@ -198,6 +198,8 @@ impl PopupState {
             TranslateError::Timeout => simple(O::OcrTimeout),
             TranslateError::Cancelled => simple(O::OcrCancelled),
             TranslateError::Network => simple(O::OcrErrorNetwork),
+            TranslateError::Http(429) => simple(O::OcrErrorRateLimited),
+            TranslateError::Http(500..=599) => simple(O::OcrErrorServer),
             TranslateError::Http(s) | TranslateError::Redirect(s) => {
                 (format!("{} (HTTP {s})", O::OcrErrorHttp.text()), None)
             }
@@ -207,6 +209,7 @@ impl PopupState {
             | TranslateError::InvalidJson
             | TranslateError::InvalidPointer
             | TranslateError::MissingTranslation => simple(O::OcrErrorResponseInvalid),
+            TranslateError::ImageEncode => simple(O::OcrErrorInvalidImage),
         }
     }
 }
@@ -223,5 +226,29 @@ pub(super) fn init_state(main_hwnd: isize) {
     if let Ok(mut guard) = POPUP.lock() {
         let st = guard.get_or_insert_with(PopupState::new);
         st.main_hwnd = main_hwnd;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::OverlayKey as O;
+
+    #[test]
+    fn popup_maps_rate_limit_and_server_errors_to_localized_text() {
+        assert_eq!(
+            PopupState::error_text(&TranslateError::Http(429)).0,
+            O::OcrErrorRateLimited.text()
+        );
+        assert_eq!(
+            PopupState::error_text(&TranslateError::Http(503)).0,
+            O::OcrErrorServer.text()
+        );
+        assert!(
+            PopupState::error_text(&TranslateError::Http(400))
+                .0
+                .contains("HTTP 400")
+        );
+        assert_eq!(PopupState::error_text(&TranslateError::Timeout).0, O::OcrTimeout.text());
     }
 }

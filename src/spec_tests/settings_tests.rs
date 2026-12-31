@@ -2,7 +2,7 @@
 //! 设置、字段校验与 DPAPI 凭据规格测试（SET-01..05）。
 
 use crate::i18n::{Key, Lang, SettingsKey, text};
-use crate::settings::{Config, HeaderEntry, ProviderKind, TranslationSettings};
+use crate::settings::{Config, HeaderEntry, ProviderKind, ScreenshotTranslateMode, TranslationSettings};
 use crate::translate::{
     SecretStore, TranslateViewState, TranslationModel, TranslationResult, normalize_translation_for_save,
 };
@@ -44,6 +44,7 @@ fn set_01_settings_pages_fields_and_save_normalization() {
         }],
         request_template: "{\"text\":\"{{text}}\"}".into(),
         response_pointer: "/translation".into(),
+        screenshot_mode: ScreenshotTranslateMode::OcrText,
     };
     assert_eq!(settings.provider, ProviderKind::CustomRest);
     assert_ne!(ProviderKind::OpenAiCompatible, ProviderKind::CustomRest);

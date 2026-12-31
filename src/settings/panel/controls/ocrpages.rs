@@ -165,7 +165,17 @@ pub(super) fn translation_rows(
                 &mut y,
                 s,
             );
-            if !provider.is_builtin() {
+            if provider == ProviderKind::IndexTranslate {
+                push(
+                    items,
+                    RowId::TransImageMode,
+                    RowKind::Select,
+                    EK::TransImageMode.text(),
+                    &mut y,
+                    s,
+                );
+                push(items, RowId::TransTest, RowKind::Button, "", &mut y, s);
+            } else if !provider.is_builtin() {
                 push(
                     items,
                     RowId::TransApiKey,
@@ -247,47 +257,55 @@ mod tests {
                         (Section::Translation, OcrTab::General, TransTab::General),
                         (Section::Translation, OcrTab::General, TransTab::Custom),
                     ] {
-                        let tabs = Tabs {
-                            group: KeyGroup::Capture,
-                            save: SaveTab::Save,
-                            ocr,
-                            trans,
-                            provider: crate::settings::ProviderKind::default(),
-                        };
-                        let l = layout_with_tabs(sec, s, tabs);
-                        assert!(
-                            l.height <= (H as f32 * s) as i32,
-                            "{lang:?} @{s}x {sec:?}/{ocr:?}/{trans:?} 超出固定高：{}",
-                            l.height
-                        );
-                        let right = (W as f32 * s) as i32;
-                        let pad_x = (PAD as f32 * s) as i32;
-                        for item in &l.items {
-                            let Item::Row(r) = item else { continue };
-                            assert!(r.rect.y + r.rect.h <= l.height, "{lang:?} @{s}x {:?} 超出底边", r.id);
+                        for provider in [
+                            crate::settings::ProviderKind::GoogleGtx,
+                            crate::settings::ProviderKind::IndexTranslate,
+                            crate::settings::ProviderKind::OpenAiCompatible,
+                            crate::settings::ProviderKind::CustomRest,
+                            crate::settings::ProviderKind::BingWeb,
+                        ] {
+                            let tabs = Tabs {
+                                group: KeyGroup::Capture,
+                                save: SaveTab::Save,
+                                ocr,
+                                trans,
+                                provider,
+                            };
+                            let l = layout_with_tabs(sec, s, tabs);
                             assert!(
-                                r.control.x >= r.rect.x && r.control.x + r.control.w <= right,
-                                "{lang:?} @{s}x {:?} 控件越界",
-                                r.id
+                                l.height <= (H as f32 * s) as i32,
+                                "{lang:?} @{s}x {sec:?}/{ocr:?}/{trans:?} 超出固定高：{}",
+                                l.height
                             );
-                            if !r.label.is_empty() && r.control.x > r.rect.x + pad_x {
-                                let (lw, _) = text::measure(r.label, &spec);
-                                let label_end = r.rect.x as f32 + r.label_pad as f32 + lw;
+                            let right = (W as f32 * s) as i32;
+                            let pad_x = (PAD as f32 * s) as i32;
+                            for item in &l.items {
+                                let Item::Row(r) = item else { continue };
+                                assert!(r.rect.y + r.rect.h <= l.height, "{lang:?} @{s}x {:?} 超出底边", r.id);
                                 assert!(
-                                    label_end <= r.control.x as f32 + 1.0,
-                                    "{lang:?} @{s}x {:?} 标签「{}」压到控件：{label_end} > {}",
-                                    r.id,
-                                    r.label,
-                                    r.control.x
+                                    r.control.x >= r.rect.x && r.control.x + r.control.w <= right,
+                                    "{lang:?} @{s}x {:?} 控件越界",
+                                    r.id
                                 );
-                            }
-                            if r.kind == RowKind::TextInput {
-                                assert!(
-                                    r.control.w >= (60.0 * s) as i32,
-                                    "{lang:?} @{s}x {:?} 输入框过窄：{}",
-                                    r.id,
-                                    r.control.w
-                                );
+                                if !r.label.is_empty() && r.control.x > r.rect.x + pad_x {
+                                    let (lw, _) = text::measure(r.label, &spec);
+                                    let label_end = r.rect.x as f32 + r.label_pad as f32 + lw;
+                                    assert!(
+                                        label_end <= r.control.x as f32 + 1.0,
+                                        "{lang:?} @{s}x {:?} 标签「{}」压到控件：{label_end} > {}",
+                                        r.id,
+                                        r.label,
+                                        r.control.x
+                                    );
+                                }
+                                if r.kind == RowKind::TextInput {
+                                    assert!(
+                                        r.control.w >= (60.0 * s) as i32,
+                                        "{lang:?} @{s}x {:?} 输入框过窄：{}",
+                                        r.id,
+                                        r.control.w
+                                    );
+                                }
                             }
                         }
                     }

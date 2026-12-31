@@ -15,10 +15,9 @@ use crate::speech::diag;
 use crate::speech::host::Host;
 use crate::speech::host::hook::WM_SPEECH_TRANSLATED;
 use crate::speech::status::Tone;
-use crate::translate::{
-    RestTranslationBackend, SecretStore, TranslationRequest, TranslationToken, WinHttpTransport, run_with_timeout,
-    validate_translation_settings,
-};
+mod fallback;
+
+use crate::translate::{SecretStore, TranslationRequest, WinHttpTransport, validate_translation_settings};
 
 use super::ui;
 
@@ -61,15 +60,11 @@ pub(super) fn start(host: &mut Host, text: &str) {
                 source_language: Some(settings.source_language.clone()),
                 target_language: settings.target_language.clone(),
             };
-            let backend = Arc::new(RestTranslationBackend::new(
-                settings.clone(),
+            let outcome = fallback::translate_speech(
+                &settings,
+                &request,
+                &api_key,
                 Arc::new(WinHttpTransport),
-            ));
-            let outcome = run_with_timeout(
-                backend,
-                request,
-                api_key,
-                TranslationToken::default(),
                 Duration::from_secs(settings.timeout_secs as u64),
             )
             .map(|r| r.text)
