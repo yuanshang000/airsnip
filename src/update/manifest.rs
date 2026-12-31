@@ -16,7 +16,7 @@ const PAYLOAD_TAG: &str = "airsnip-update-v1";
 ///
 /// 对应私钥**不在仓库里**，由发布机保存在 `%USERPROFILE%\.airsnip\update.key`。
 /// 发版前用 `cargo run --example update-keygen` 生成一对新密钥并替换此处常量。
-pub const UPDATE_PUBKEY_HEX: &str = "690b09dd387fc4de0162752046703d95581a4d4e305a91b54cc947ed39863901";
+pub const UPDATE_PUBKEY_HEX: &str = "4593638eb11cf69955f7834beb9855252e71365892978b56538b68624dc0e0c9";
 
 /// 更新清单。
 #[derive(Debug, Clone, serde::Deserialize)]
