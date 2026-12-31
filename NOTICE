@@ -1,0 +1,17 @@
+AirSnip（轻截）
+===============
+
+本仓库（https://github.com/yuanshang000/airsnip）是 AirSnip 的二次开发分支，
+当前维护者与修改部分版权：Copyright (C) 2026 源殇（https://github.com/yuanshang000）
+
+原项目：AirSnip（https://github.com/bd-dxg/airsnip）
+原项目作者与贡献者版权归其各自作者所有。
+
+本程序是自由软件，依据 GNU General Public License version 3 only（GPL-3.0-only）授权。
+你可以依据 LICENSE 中的条款复制、修改和再分发本程序；本程序不提供任何担保。
+详见根目录下 LICENSE 文件。
+
+修改说明（2026-12-31）：
+- 更改仓库/下载链接与 README 等项目展示信息；
+- 移除原项目作者的赞助二维码与相关展示内容；
+- 在二次开发分支中加入 OCR / 翻译、语音输入等功能与相关文档。

@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! 语音输入文案键（ADR 0072）：设置项、隐私说明、状态与错误提示、原生结果窗。
+
+keys!(
+    SpeechKey,
+    Speech {
+        SettingsEnable,
+        SettingsAutoSubmit,
+        SettingsPreview,
+        SettingsFloating,
+        SettingsMode,
+        SettingsModeToggle,
+        SettingsLanguage,
+        SettingsLanguageZhCn,
+        SettingsSummaryLabel,
+        SettingsSummaryValue,
+        HotkeySpeech,
+        ConsentTitle,
+        ConsentBody,
+        Starting,
+        Listening,
+        Processing,
+        Done,
+        NoSpeech,
+        NotReady,
+        FailedHint,
+        ResultTitle,
+        Copy,
+        Close,
+        Copied,
+        CopiedFallback,
+        ErrNetwork,
+        ErrMicPermission,
+        ErrMicBusy,
+        ErrUnsupported,
+        ErrInit,
+        ErrRecovery,
+        ErrServiceEnded,
+        ErrTimeout,
+        ErrLanguage,
+        ErrUnknown,
+    }
+);

@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! 音声入力の文言：日本語（ADR 0072）。
+
+use crate::i18n::SpeechKey;
+
+pub(in crate::i18n) fn speech(k: SpeechKey) -> &'static str {
+    use SpeechKey::*;
+    match k {
+        SettingsEnable => "音声入力を有効化",
+        SettingsAutoSubmit => "自動で入力する",
+        SettingsPreview => "リアルタイム表示",
+        SettingsFloating => "結果をポップアップ",
+        SettingsMode => "音声入力モード",
+        SettingsModeToggle => "押して開始 / もう一度押して停止",
+        SettingsLanguage => "認識言語",
+        SettingsLanguageZhCn => "簡体字中国語（標準語）",
+        SettingsSummaryLabel => "音声モードと言語",
+        SettingsSummaryValue => "押して開始 / もう一度押して停止 · 簡体字中国語",
+        HotkeySpeech => "音声入力",
+        ConsentTitle => "音声入力を有効にする",
+        ConsentBody => {
+            "音声入力はオンライン音声認識サービスを利用します。\n\n• インターネット接続が必要で、音声は第三者のオンライン認識サービスに送信されます（オフライン認識ではありません）\n• マイクはショートカットを押して認識を開始している間だけ使用し、もう一度押すと停止します\n• AirSnip にマイクの使用許可が必要です\n• 設定からいつでも無効にできます\n\n有効にしますか？"
+        }
+        Starting => "音声認識を起動しています…",
+        Listening => "聞き取り中… もう一度押すと終了します",
+        Processing => "認識を完了しています…",
+        Done => "入力しました",
+        NoSpeech => "音声を検出できませんでした",
+        NotReady => "音声サービスを初期化中です。しばらくお待ちください…",
+        FailedHint => "音声サービスを利用できません。設定で音声入力をオフにしてから再度オンにしてください。",
+        ResultTitle => "音声認識の結果",
+        Copy => "コピー",
+        Close => "閉じる",
+        Copied => "コピーしました",
+        CopiedFallback => "クリップボードにコピーしました（入力可能なフォーカスがありません）",
+        ErrNetwork => {
+            "ネットワークエラー：音声認識にはインターネット接続が必要です。接続を確認して再試行してください。"
+        }
+        ErrMicPermission => "マイクの権限が拒否されました：Windows の設定で AirSnip にマイクの使用を許可してください。",
+        ErrMicBusy => {
+            "マイクを利用できません：他のアプリが使用していないか、既定の入力デバイスが正常か確認してください。"
+        }
+        ErrUnsupported => {
+            "この WebView2 ランタイムは音声認識（Web Speech API）に対応していないため、音声入力は利用できません。"
+        }
+        ErrInit => "音声サービスの起動に失敗しました：{reason}",
+        ErrRecovery => "音声サービスの復旧に失敗しました：{reason}",
+        ErrServiceEnded => "認識サービスが予期せず終了しました。もう一度お試しください。",
+        ErrTimeout => "認識がタイムアウトしました。もう一度お試しください。",
+        ErrLanguage => "音声サービスは選択した認識言語に対応していません。",
+        ErrUnknown => "音声認識に失敗しました：{code}",
+    }
+}

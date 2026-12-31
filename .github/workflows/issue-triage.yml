@@ -1,0 +1,273 @@
+name: issue 自动归类
+
+# Issue 模板（.github/ISSUE_TEMPLATE/*.yml）只在网页表单里渲染，
+# 用 gh issue create / API 建的 issue 既没有 type、也不带标签、正文更没有模板结构。
+# 这里兜底两件事：
+#   1. 按标题 emoji 前缀（正文措辞兜底）设置 issue type：缺陷 / 功能建议；
+#   2. 按**类型对应的模板**检查必填字段，缺了评论一条引导并打「待确认需求」，
+#      让 move-to-waiting 与 stale 这两条既有流程能接手。
+#
+# 字段清单必须按类型分开：缺陷走 bug_report.yml（版本 / 复现步骤 / 实际与期望），
+# 功能建议走 feature_request.yml（版本 / 使用场景 / 期望做法）—— 后者根本没有
+# 「复现步骤」这一项。早先不分类型一律要求三条，结果每条功能建议都被判成
+# 「信息不全」：打标签 → 挪进 Waiting for author → 3 天后被 stale 关掉。
+#
+# 补齐信息后要回滚：摘掉标签、删掉那条已经不成立的提醒评论、卡片挪回 Backlog。
+# 只摘标签不动卡片的话，issue 会永远躺在 Waiting for author 里。
+#
+# 打 type 与标签都用 PROJECT_TOKEN 而不用 GITHUB_TOKEN：GITHUB_TOKEN 产生的事件
+# 不会再触发其它 workflow，那样 move-to-waiting（on: issues: labeled）就收不到
+# 「待确认需求」。PROJECT_TOKEN 需要具备 Issues 读写权限。
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  issues: write
+
+jobs:
+  issue-type:
+    runs-on: ubuntu-latest
+    outputs:
+      type_name: ${{ steps.classify.outputs.type_name }}
+    steps:
+      - name: 按标题 emoji / 正文措辞设置 type
+        id: classify
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN || secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUM: ${{ github.event.issue.number }}
+          NODE_ID: ${{ github.event.issue.node_id }}
+          TITLE: ${{ github.event.issue.title }}
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          set -uo pipefail
+
+          current=$(gh api "repos/$REPO/issues/$NUM" --jq '.type.name // ""')
+          if [ -n "$current" ]; then
+            echo "已是「$current」，不改"
+            echo "type_name=$current" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          type_name=""
+          title_lc=$(printf '%s' "$TITLE" | tr '[:upper:]' '[:lower:]')
+          case "$TITLE" in
+            🐛*|🐞*|🚑*|缺陷*) type_name="缺陷" ;;
+            ✨*|💡*|🎉*|🙏*|功能建议*) type_name="功能建议" ;;
+          esac
+          if [ -z "$type_name" ]; then
+            case "$title_lc" in
+              \[bug*) type_name="缺陷" ;;
+              \[feature*) type_name="功能建议" ;;
+            esac
+          fi
+
+          if [ -z "$type_name" ]; then
+            if printf '%s' "$BODY" | grep -Eq '复现步骤|实际行为|崩溃|闪退|报错|异常'; then
+              type_name="缺陷"
+            elif printf '%s' "$BODY" | grep -Eq '使用场景|期望功能|期望的做法|期望做法|能不能|希望增加|建议增加|希望能提供|希望能增加|希望能加|希望能支持|新功能'; then
+              type_name="功能建议"
+            fi
+          fi
+
+          if [ -z "$type_name" ]; then
+            echo "判定不出类型，保持原样"
+            echo "type_name=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          type_id=$(gh api "repos/$REPO/issue-types" \
+            --jq ".[] | select(.name == \"$type_name\") | .node_id" | head -1)
+          if [ -z "$type_id" ]; then
+            echo "仓库里没有名为「$type_name」的 issue type"
+            echo "type_name=" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+          gh api graphql \
+            -f query='mutation($issueId:ID!,$issueTypeId:ID!){updateIssueIssueType(input:{issueId:$issueId,issueTypeId:$issueTypeId}){issue{number issueType{name}}}}' \
+            -f issueId="$NODE_ID" \
+            -f issueTypeId="$type_id" \
+            --jq '.data.updateIssueIssueType.issue.issueType.name'
+          echo "type_name=$type_name" >> "$GITHUB_OUTPUT"
+
+  need-info:
+    runs-on: ubuntu-latest
+    needs: issue-type
+    outputs:
+      cleared: ${{ steps.check.outputs.cleared }}
+    steps:
+      - name: 按类型检查必填字段
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN || secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUM: ${{ github.event.issue.number }}
+          TITLE: ${{ github.event.issue.title }}
+          BODY: ${{ github.event.issue.body }}
+          LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+          TYPE_NAME: ${{ needs.issue-type.outputs.type_name }}
+        run: |
+          set -uo pipefail
+          echo "cleared=0" >> "$GITHUB_OUTPUT"
+
+          # 已经有人答复 / 已给出测试包：交给人，既不提醒也不动标签
+          case ",$LABELS," in
+            *",已提供测试包,"*|*",已答复 等待回复,"*)
+              echo "已进入人工处理流程，跳过"
+              exit 0
+              ;;
+          esac
+
+          pending_label=0
+          case ",$LABELS," in
+            *",待确认需求,"*) pending_label=1 ;;
+          esac
+
+          # 类型由 issue-type job 判定后经 needs 输出传入，不再在这里重算（并行跑时它可能还没写完 type）
+          type_name="${TYPE_NAME:-}"
+
+          has_version() { printf '%s' "$BODY" | grep -Eq '版本|v[0-9]+\.[0-9]+\.[0-9]+'; }
+
+          missing=()
+          case "$type_name" in
+            缺陷)
+              has_version || missing+=("版本号")
+              printf '%s' "$BODY" | grep -Eq '复现|步骤' || missing+=("复现步骤")
+              printf '%s' "$BODY" | grep -Eq '实际|期望' || missing+=("实际行为与期望")
+              ;;
+            功能建议)
+              has_version || missing+=("版本号")
+              printf '%s' "$BODY" | grep -Eq '问题|场景|痛点|需求' || missing+=("使用场景")
+              printf '%s' "$BODY" | grep -Eq '期望|希望|建议|做法' || missing+=("期望做法")
+              ;;
+            使用咨询)
+              has_version || missing+=("版本号")
+              ;;
+            *)
+              echo "类型「${type_name:-未知}」不做字段检查"
+              exit 0
+              ;;
+          esac
+
+          if [ ${#missing[@]} -eq 0 ]; then
+            # 作者补齐了信息：摘掉自己打的标签，删掉那条已经不成立的提醒评论。
+            # 评论留着会一直说「还缺 X」，比不提醒更误导。
+            if [ "$pending_label" -eq 1 ]; then
+              gh issue edit "$NUM" --repo "$REPO" --remove-label 待确认需求
+              cid=$(gh api "repos/$REPO/issues/$NUM/comments" --paginate \
+                      --jq '.[] | select(.body | contains("auto-triage")) | .id' | head -1)
+              if [ -n "$cid" ]; then
+                gh api -X DELETE "repos/$REPO/issues/$NUM/comments/$cid"
+              fi
+              echo "cleared=1" >> "$GITHUB_OUTPUT"
+              echo "信息已补齐：已摘掉「待确认需求」并清理提醒评论"
+            else
+              echo "关键字段齐全"
+            fi
+            exit 0
+          fi
+
+          # 一条 issue 只提醒一次，编辑正文重跑时不刷评论
+          if gh api "repos/$REPO/issues/$NUM/comments" --paginate \
+               --jq '.[].body' | grep -q 'auto-triage'; then
+            echo "已经提醒过，不重复评论"
+            exit 0
+          fi
+
+          gh label create 待确认需求 --repo "$REPO" --color FBCA04 \
+            --description "信息不全,已提醒补充,等待回复" 2>/dev/null || true
+          gh issue edit "$NUM" --repo "$REPO" --add-label 待确认需求
+
+          list=$(printf '%s、' "${missing[@]}")
+          list=${list%、}
+
+          {
+            echo '<!-- auto-triage -->'
+            echo "这条 issue 里还缺 **${list}**，补齐之后才好判断下一步。"
+            echo
+            echo '最省事的做法：打开 AirSnip 的「设置 → 关于」，点右侧的 **「我要反馈」**，它会把版本号、Windows 版本、显示器、显卡和相关开关一起复制进剪贴板，粘到正文里就行（第一行就是版本号）。'
+            echo
+            echo '- 版本号：设置 → 关于 页显示的版本号，不要写「最新版」'
+            if [ "$type_name" = "功能建议" ]; then
+              echo '- 使用场景：你现在是怎么做的、卡在哪一步。「偶尔用到」和「每天几十次」的优先级不一样'
+              echo '- 期望做法：希望它是什么样、放在哪个界面、默认键位'
+            else
+              echo '- 复现步骤：从启动程序开始，一步一行；「偶尔出现」也请写下频率'
+              echo '- 实际行为与期望：发生了什么、你期望的是什么，报错原文照抄'
+            fi
+            echo
+            echo '直接在正文里补充、编辑这条 issue 即可，我这边能收到。'
+          } > /tmp/comment.md
+
+          gh issue comment "$NUM" --repo "$REPO" --body-file /tmp/comment.md
+          echo "已提醒补充：$list"
+
+  # 信息补齐后把卡片挪回 Backlog：move-to-waiting 只在「打标签」时触发，
+  # 摘标签不会反向触发，不补这一步卡片会永远停在 Waiting for author。
+  move-back:
+    needs: need-info
+    if: needs.need-info.outputs.cleared == '1'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 把卡片移回 Backlog
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          ISSUE_NODE_ID: ${{ github.event.issue.node_id }}
+          OWNER: yuanshang000
+          PROJECT_NUMBER: 4
+          STATUS_NAME: Backlog
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "没有 PROJECT_TOKEN，跳过看板同步"; exit 0
+          fi
+
+          DATA=$(gh api graphql \
+            -f owner="$OWNER" -F num="$PROJECT_NUMBER" \
+            -f query='
+              query($owner:String!, $num:Int!) {
+                user(login:$owner) {
+                  projectV2(number:$num) {
+                    id
+                    field(name:"Status") {
+                      ... on ProjectV2SingleSelectField {
+                        id
+                        options { id name }
+                      }
+                    }
+                  }
+                }
+              }')
+
+          PROJECT_ID=$(echo "$DATA" | jq -r '.data.user.projectV2.id')
+          FIELD_ID=$(echo "$DATA" | jq -r '.data.user.projectV2.field.id')
+          OPTION_ID=$(echo "$DATA" | jq -r --arg n "$STATUS_NAME" \
+            '.data.user.projectV2.field.options[] | select(.name==$n) | .id')
+
+          if [ -z "$OPTION_ID" ]; then
+            echo "找不到名为 '$STATUS_NAME' 的列"; exit 1
+          fi
+
+          ITEM_ID=$(gh api graphql \
+            -f p="$PROJECT_ID" -f c="$ISSUE_NODE_ID" \
+            -f query='
+              mutation($p:ID!, $c:ID!) {
+                addProjectV2ItemById(input:{projectId:$p, contentId:$c}) {
+                  item { id }
+                }
+              }' --jq '.data.addProjectV2ItemById.item.id')
+
+          gh api graphql \
+            -f p="$PROJECT_ID" -f i="$ITEM_ID" -f f="$FIELD_ID" -f o="$OPTION_ID" \
+            -f query='
+              mutation($p:ID!, $i:ID!, $f:ID!, $o:String!) {
+                updateProjectV2ItemFieldValue(input:{
+                  projectId:$p, itemId:$i, fieldId:$f,
+                  value:{ singleSelectOptionId:$o }
+                }) { projectV2Item { id } }
+              }'
+          echo "已移回 $STATUS_NAME"
