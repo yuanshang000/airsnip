@@ -16,6 +16,8 @@ use crate::settings::Config;
 use super::result_thread::ocr_thread;
 use super::result_translate;
 
+pub(crate) use super::result_selection::window_contains;
+
 pub(super) const MSG_REFRESH: u32 = WM_APP + 1;
 /// 展示 / 还原并激活结果窗口（置顶 + 前台）；只在显式触发与 OCR 完成时发送一次。
 pub(super) const MSG_PRESENT: u32 = WM_APP + 2;
@@ -34,6 +36,7 @@ pub(crate) fn start(image: RgbImage, anchor: (i32, i32)) {
         return;
     };
     result_translate::close_trans_window(&mut state);
+    state.source = super::result_state::Source::Ocr;
     state.anchor = anchor;
     state.ocr_local_error = false;
     state.ocr_reposition = true;
@@ -53,6 +56,7 @@ pub(crate) fn start_translate(image: RgbImage, anchor: (i32, i32)) {
     if let Ok(mut state) = shared().lock()
         && state.cached_crop(&image).is_some()
     {
+        state.source = super::result_state::Source::Ocr;
         state.anchor = anchor;
         state.ocr_local_error = false;
         state.ocr_reposition = true;
@@ -73,6 +77,7 @@ fn start_with_translate(image: RgbImage, anchor: (i32, i32)) {
         return;
     };
     result_translate::close_trans_window(&mut state);
+    state.source = super::result_state::Source::Ocr;
     state.anchor = anchor;
     state.ocr_local_error = false;
     state.ocr_reposition = true;
@@ -93,6 +98,7 @@ pub(crate) fn show_local_error(anchor: (i32, i32)) {
         return;
     };
     result_translate::close_trans_window(&mut state);
+    state.source = super::result_state::Source::Ocr;
     state.anchor = anchor;
     state.ocr_local_error = true;
     state.ocr_reposition = true;
@@ -240,6 +246,7 @@ pub(super) fn cleanup_all() {
     state.edited = None;
     state.pending_translate = false;
     state.translation_requested = false;
+    state.source = super::result_state::Source::Ocr;
     // 关闭后恢复默认：下次识图 / 翻译仍默认置顶。
     state.topmost = true;
 }

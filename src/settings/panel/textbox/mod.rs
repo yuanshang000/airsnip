@@ -112,6 +112,10 @@ pub(super) fn text_of(panel: &Panel, row: RowId) -> String {
         RowId::TransTemplate => panel.config.ocr.translation.request_template.clone(),
         RowId::TransPointer => panel.config.ocr.translation.response_pointer.clone(),
         RowId::TransHeaders => super::transpage::headers_text(&panel.config.ocr.translation.headers),
+        RowId::SelMinLen => panel.config.selection_translate.min_text_length.to_string(),
+        RowId::SelMaxLen => panel.config.selection_translate.max_text_length.to_string(),
+        RowId::SelDotColor => panel.config.selection_translate.dot_color.clone(),
+        RowId::SelExcluded => panel.config.selection_translate.excluded_processes.join(", "),
         _ => String::new(),
     }
 }
@@ -188,6 +192,38 @@ fn write_back(panel: &mut Panel, row: RowId, text: String) {
             let headers = super::transpage::parse_headers(&text);
             if panel.config.ocr.translation.headers != headers {
                 panel.config.ocr.translation.headers = headers;
+                panel.config_dirty = true;
+            }
+        }
+        RowId::SelMinLen => {
+            let next = text.trim().parse::<usize>().unwrap_or(1).clamp(1, 1000);
+            if panel.config.selection_translate.min_text_length != next {
+                panel.config.selection_translate.min_text_length = next;
+                if panel.config.selection_translate.max_text_length < next {
+                    panel.config.selection_translate.max_text_length = next;
+                }
+                panel.config_dirty = true;
+            }
+        }
+        RowId::SelMaxLen => {
+            let next = text.trim().parse::<usize>().unwrap_or(10000).clamp(1, 100000);
+            if panel.config.selection_translate.max_text_length != next {
+                panel.config.selection_translate.max_text_length = next;
+                panel.config_dirty = true;
+            }
+        }
+        RowId::SelDotColor => {
+            let next = crate::settings::selection::normalize_hex_color(&text)
+                .unwrap_or_else(|| crate::settings::selection::DEFAULT_DOT_COLOR.to_string());
+            if panel.config.selection_translate.dot_color != next {
+                panel.config.selection_translate.dot_color = next;
+                panel.config_dirty = true;
+            }
+        }
+        RowId::SelExcluded => {
+            let list = crate::settings::SelectionTranslateSettings::parse_process_list(&text);
+            if panel.config.selection_translate.excluded_processes != list {
+                panel.config.selection_translate.excluded_processes = list;
                 panel.config_dirty = true;
             }
         }

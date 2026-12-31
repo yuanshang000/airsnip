@@ -20,6 +20,7 @@ mod result_lang_menu;
 mod result_layout;
 mod result_render;
 mod result_select;
+mod result_selection;
 mod result_state;
 mod result_style;
 mod result_text;

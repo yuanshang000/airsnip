@@ -18,6 +18,7 @@ mod ocrpages;
 mod rows;
 mod scale;
 mod sections;
+mod selection_page;
 mod tabs;
 mod toolbar_layout;
 pub(crate) use cells::*;
@@ -91,6 +92,8 @@ pub enum Section {
     General,
     Ocr,
     Translation,
+    /// 全局划词翻译（ADR 0074）。
+    Selection,
     /// 工具栏可见性（EDT-16，issue #143）：逐元素显隐 + 组头全显 / 全隐。
     Toolbar,
     Hotkeys,
@@ -100,10 +103,11 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 8] = [
+    pub const ALL: [Section; 9] = [
         Section::General,
         Section::Ocr,
         Section::Translation,
+        Section::Selection,
         Section::Toolbar,
         Section::Hotkeys,
         Section::Save,
@@ -116,6 +120,7 @@ impl Section {
             Section::General => K::NavGeneral.text(),
             Section::Ocr => K::NavOcr.text(),
             Section::Translation => K::NavTranslation.text(),
+            Section::Selection => crate::i18n::ExtraSettingsKey::SelNav.text(),
             Section::Toolbar => K::NavToolbar.text(),
             Section::Hotkeys => K::NavHotkeys.text(),
             Section::Save => K::NavSave.text(),
@@ -200,6 +205,18 @@ pub enum RowId {
     SpeechFloating,
     /// 语音翻译目标语言（Google 翻译语言表的下拉）。
     SpeechTranslateLang,
+    /// 划词翻译设置行（ADR 0074）。
+    SelEnable,
+    SelButtonSize,
+    SelDotColor,
+    SelAutoHide,
+    SelMinLen,
+    SelMaxLen,
+    SelClipboard,
+    SelAlwaysTop,
+    SelAutoCopy,
+    SelTargetLang,
+    SelExcluded,
     /// 识别语言（v1 只读：简体中文）。
     Ocr,
     Translation,
@@ -650,6 +667,19 @@ mod tests {
                     RowId::TransTargetLang,
                     RowId::TransTimeout,
                     RowId::TransErrors,
+                ],
+                Section::Selection => vec![
+                    RowId::SelEnable,
+                    RowId::SelClipboard,
+                    RowId::SelAlwaysTop,
+                    RowId::SelAutoCopy,
+                    RowId::SelTargetLang,
+                    RowId::SelButtonSize,
+                    RowId::SelDotColor,
+                    RowId::SelAutoHide,
+                    RowId::SelMinLen,
+                    RowId::SelMaxLen,
+                    RowId::SelExcluded,
                 ],
                 Section::Toolbar => {
                     // 组头 + 组内每个元素各一行（顺序即界面顺序，EDT-16）

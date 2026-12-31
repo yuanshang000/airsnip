@@ -41,6 +41,7 @@ pub(super) fn section_rows(
         }
         Section::Ocr => ocr_rows(y0, s, ocr_tab, bar, items),
         Section::Translation => translation_rows(y0, s, trans_tab, provider, bar, items),
+        Section::Selection => super::selection_page::selection_rows(items, y0, s),
         Section::Toolbar => toolbar_rows(y, s, items),
         Section::Hotkeys => hotkey_rows(y0, s, group, bar, items),
         Section::Save => match save_tab {

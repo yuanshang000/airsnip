@@ -54,6 +54,29 @@ pub(super) unsafe extern "system" fn ocr_wndproc(
         refresh_ocr(window);
         return LRESULT(0);
     }
+    if message == WM_ACTIVATE {
+        let active = (wparam.0 & 0xFFFF) as u32 != WA_INACTIVE as u32;
+        if active {
+            if let Some(ctx) = unsafe { ctx_from(window) } {
+                ctx.was_active = true;
+            }
+        } else {
+            let should_close = unsafe { ctx_from(window) }.is_some_and(|ctx| {
+                ctx.was_active
+                    && shared().lock().is_ok_and(|state| {
+                        state.source == crate::ocr::result_state::Source::Selection
+                            && !state.topmost
+                            && state.model.state().is_open()
+                    })
+            });
+            if should_close {
+                cleanup_all();
+                let _ = unsafe { DestroyWindow(window) };
+                return LRESULT(0);
+            }
+        }
+        return LRESULT(0);
+    }
     if message == WM_NCCALCSIZE && wparam.0 != 0 {
         // 客户区覆盖整个窗口：去掉系统标题栏 / 边框，自绘顶部栏成为唯一标题区域。
         return LRESULT(0);

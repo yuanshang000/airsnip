@@ -119,6 +119,8 @@ pub(super) struct WindowCtx {
     pub(super) edit_epoch: u64,
     /// 目标语言下拉状态（结果窗口自绘下拉，与设置页同款）。
     pub(super) lang_menu: super::result_lang_menu::LangMenuState,
+    /// 结果窗口是否曾处于激活态（用于「非置顶的划词结果点外部关闭」）。
+    pub(super) was_active: bool,
 }
 
 impl WindowCtx {
@@ -140,6 +142,7 @@ impl WindowCtx {
             active_tab: 0,
             edit_epoch: 0,
             lang_menu: super::result_lang_menu::LangMenuState::default(),
+            was_active: false,
         }
     }
 }

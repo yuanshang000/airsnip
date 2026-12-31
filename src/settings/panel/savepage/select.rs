@@ -19,6 +19,10 @@ use super::super::controls::RowId;
 /// 下拉选项类型：静态文案借 `&'static str`，字体族等动态文案 `Owned`。
 pub(super) type Opt = Cow<'static, str>;
 
+/// 划词翻译小蓝点直径（DIP）与自动隐藏时间（毫秒）候选。
+pub(super) const BUTTON_SIZES: [u32; 3] = [8, 10, 12];
+pub(super) const AUTO_HIDE_MS: [u32; 5] = [2000, 3000, 5000, 8000, 10000];
+
 /// 颜色下拉的色块边长与文字间距（相对 UI 缩放）。
 pub(super) const SWATCH_W: f32 = 14.0;
 pub(super) const SWATCH_GAP: f32 = 8.0;
@@ -59,6 +63,16 @@ pub(super) fn select_options(_panel: &Panel, id: RowId) -> Vec<Opt> {
             .iter()
             .copied()
             .map(Opt::Borrowed)
+            .collect(),
+        RowId::SelTargetLang => crate::translate::languages::names()
+            .iter()
+            .copied()
+            .map(Opt::Borrowed)
+            .collect(),
+        RowId::SelButtonSize => BUTTON_SIZES.iter().map(|n| Opt::Owned(format!("{n} DIP"))).collect(),
+        RowId::SelAutoHide => AUTO_HIDE_MS
+            .iter()
+            .map(|n| Opt::Owned(format!("{:.1} s", *n as f32 / 1000.0)))
             .collect(),
         _ => Vec::new(),
     }
@@ -165,6 +179,17 @@ pub(super) fn select_index(panel: &Panel, id: RowId) -> usize {
         }
         RowId::SpeechTranslateLang => crate::translate::languages::index_of(&panel.config.speech.translate_target)
             .unwrap_or_else(|| crate::translate::languages::index_of("en").unwrap_or(0)),
+        RowId::SelTargetLang => {
+            crate::translate::languages::index_of(&panel.config.ocr.translation.target_language).unwrap_or(0)
+        }
+        RowId::SelButtonSize => BUTTON_SIZES
+            .iter()
+            .position(|n| *n == panel.config.selection_translate.button_size)
+            .unwrap_or(1),
+        RowId::SelAutoHide => AUTO_HIDE_MS
+            .iter()
+            .position(|n| *n == panel.config.selection_translate.auto_hide_ms)
+            .unwrap_or(2),
         _ => 0,
     }
 }
@@ -231,6 +256,18 @@ pub(super) fn apply_option(panel: &mut Panel, id: RowId, index: usize) {
         },
         RowId::SpeechTranslateLang => match crate::translate::languages::LANGUAGES.get(index) {
             Some(code) => panel.config.speech.translate_target = (*code).to_string(),
+            None => return,
+        },
+        RowId::SelTargetLang => match crate::translate::languages::LANGUAGES.get(index) {
+            Some(code) => panel.config.ocr.translation.target_language = (*code).to_string(),
+            None => return,
+        },
+        RowId::SelButtonSize => match BUTTON_SIZES.get(index) {
+            Some(n) => panel.config.selection_translate.button_size = *n,
+            None => return,
+        },
+        RowId::SelAutoHide => match AUTO_HIDE_MS.get(index) {
+            Some(n) => panel.config.selection_translate.auto_hide_ms = *n,
             None => return,
         },
         _ => return,

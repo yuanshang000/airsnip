@@ -11,6 +11,7 @@ pub mod location;
 pub mod ocr;
 pub mod panel;
 pub mod quick_save;
+pub mod selection;
 mod swatch;
 pub mod text;
 pub mod toolbar;
@@ -30,6 +31,7 @@ pub use types::UpdateMode;
 pub use hotkey::{HotkeyConfig, ToolKeys, UNBOUND};
 pub use ocr::{HeaderEntry, OcrSettings, ProviderKind, TranslationSettings};
 pub use quick_save::{ExistingFile, QuickSaveConfig, SaveFormat};
+pub use selection::SelectionTranslateSettings;
 pub use swatch::{de_swatches, default_swatches};
 pub use text::TextPrefs;
 pub use toolbar::{GroupState, ToolbarConfig, ToolbarGroup, ToolbarSlot};
@@ -121,6 +123,8 @@ pub struct Config {
     pub ocr: OcrSettings,
     /// 语音输入（ADR 0072）：默认关闭；开启前需用户确认在线识别与麦克风隐私说明。
     pub speech: crate::speech::SpeechSettings,
+    /// 全局划词翻译（ADR 0074）：选中文字后在旁边显示小蓝点，点击才翻译。
+    pub selection_translate: SelectionTranslateSettings,
 }
 
 impl Default for Config {
@@ -158,6 +162,7 @@ impl Default for Config {
             skipped_version: None,
             ocr: OcrSettings::default(),
             speech: crate::speech::SpeechSettings::default(),
+            selection_translate: SelectionTranslateSettings::default(),
         }
     }
 }

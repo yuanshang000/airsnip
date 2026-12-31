@@ -99,8 +99,18 @@ fn spawn_translation(
             let Ok(mut state) = shared().lock() else {
                 return;
             };
+            let auto_copy = state.source == crate::ocr::result_state::Source::Selection
+                && Config::load().selection_translate.auto_copy_result;
+            let copy_text = match (&outcome, auto_copy) {
+                (Ok(result), true) => Some(result.text.clone()),
+                _ => None,
+            };
             if state.translation.complete(generation, outcome) {
                 refresh(&state);
+                drop(state);
+                if let Some(text) = copy_text {
+                    let _ = crate::output::copy_text_to_clipboard(&text);
+                }
             }
         });
     if spawned.is_err()

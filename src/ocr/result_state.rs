@@ -6,9 +6,17 @@ use std::sync::{Mutex, OnceLock};
 use crate::ocr::{OcrResultModel, RgbImage};
 use crate::translate::{TranslationModel, TranslationToken};
 
+/// 结果窗口内容来源（ADR 0074）：OCR 裁剪识别 / 全局划词文本。两者共用同一窗口，不重复创建。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Source {
+    Ocr,
+    Selection,
+}
+
 pub(super) struct State {
     pub(super) model: OcrResultModel,
     pub(super) translation: TranslationModel,
+    pub(super) source: Source,
     pub(super) anchor: (i32, i32),
     pub(super) ocr_local_error: bool,
     pub(super) ocr_reposition: bool,
@@ -32,6 +40,7 @@ impl State {
         Self {
             model: OcrResultModel::new(),
             translation: TranslationModel::new(),
+            source: Source::Ocr,
             anchor: (120, 120),
             ocr_local_error: false,
             ocr_reposition: false,

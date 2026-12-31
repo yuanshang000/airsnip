@@ -48,7 +48,8 @@ $MIGRATED = @(
     'src\render\image_asset.rs',
     'src\editor\water.rs',
     'src\overlay\water.rs',
-    'src\overlay\water_edit.rs'
+    'src\overlay\water_edit.rs',
+    'src\selection_translate\'
 )
 
 # 永久不迁的路径（日志 / 排障报告 / 内部错误串，见 ADR 0047）」。

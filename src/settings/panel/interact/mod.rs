@@ -183,6 +183,9 @@ impl Panel {
         if super::transpage::on_click(self, id) {
             return;
         }
+        if super::selectionpage::on_click(self, id) {
+            return;
+        }
         self.click_row(id);
     }
 

@@ -148,6 +148,18 @@ impl OcrResultModel {
         self.generation
     }
 
+    /// 以现成文本（全局划词翻译）直接进入结果态：不触发 OCR、不保存裁剪图。
+    pub fn begin_text(&mut self, text: String) -> u64 {
+        self.generation += 1;
+        self.translation_epoch += 1;
+        self.image = None;
+        self.state = OcrViewState::Text {
+            generation: self.generation,
+            text,
+        };
+        self.generation
+    }
+
     /// 重试当前请求（组件缺失或可重试错误）：使用内存中保留的同一裁剪。
     pub fn begin_retry(&mut self) -> Option<(u64, RgbImage)> {
         let image = self.image.clone()?;
@@ -228,5 +240,29 @@ pub fn result_window_font_sizes() -> OcrWindowFontSizes {
     OcrWindowFontSizes {
         body: 16.0,
         secondary: 15.0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn begin_text_enters_text_state_without_ocr_image() {
+        let mut m = OcrResultModel::new();
+        let g = m.begin_text("selected text".into());
+        assert_eq!(
+            m.state(),
+            &OcrViewState::Text {
+                generation: g,
+                text: "selected text".into()
+            }
+        );
+        assert!(m.image().is_none(), "划词文本不保存裁剪图，也不触发 OCR");
+        assert_eq!(m.source_text(), Some("selected text"));
+        assert!(m.begin_retry().is_none());
+        // 迟到的旧 OCR 结果不能覆盖划词文本
+        assert!(!m.complete(g.wrapping_sub(1), Ok(Vec::new())));
+        assert_eq!(m.source_text(), Some("selected text"));
     }
 }

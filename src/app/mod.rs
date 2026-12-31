@@ -78,6 +78,11 @@ pub const WM_OPEN_SETTINGS: u32 = WM_APP + 11;
 /// 鼠标热键（`mouse`）共用：截图期间同样不响应鼠标贴图键。
 static OVERLAY_RUNNING: AtomicBool = AtomicBool::new(false);
 
+/// 截图 / 长截图是否正在运行（供划词翻译暂停监听、避免截到小蓝点）。
+pub(crate) fn overlay_running() -> bool {
+    OVERLAY_RUNNING.load(std::sync::atomic::Ordering::Acquire)
+}
+
 /// 覆盖层保存时选定的格式扩展名与目录（OUT-2）：见 `output::recent`。
 
 pub const ID_TRAY: u32 = 1;
@@ -180,6 +185,8 @@ pub fn run() -> i32 {
     app.register_hotkeys();
     // 鼠标键热键（SYS-2，ADR 0019）：RegisterHotKey 不支持，改订阅 Raw Input
     mouse::install(hwnd, mouse::wanted(&app.config.hotkey));
+    // 全局划词翻译（ADR 0074）：常驻后台 worker + 低级钩子；默认开启
+    crate::selection_translate::init(hinstance, hwnd, &app.config.selection_translate);
     // 更新检查的后台线程要通知主窗口弹气泡（SYS-7）
     crate::update::notify::register_main(hwnd);
     // 贴图内边框快捷键（M2b，非全局热键：仅贴图窗口聚焦时生效）
@@ -209,6 +216,7 @@ pub fn run() -> i32 {
     if let Some(s) = app.speech.take() {
         s.shutdown();
     }
+    crate::selection_translate::shutdown();
     app.remove_tray();
     0
 }

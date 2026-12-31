@@ -101,6 +101,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
             LRESULT(0)
         }
+        WM_TIMER if wparam.0 == crate::selection_translate::TIMER_SEL_HIDE => {
+            crate::selection_translate::on_timer();
+            LRESULT(0)
+        }
+        crate::selection_translate::WM_SEL_EVENT
+        | crate::selection_translate::WM_SEL_RESULT
+        | crate::selection_translate::WM_SEL_POPUP_DONE => {
+            crate::selection_translate::on_message(msg, wparam, lparam);
+            LRESULT(0)
+        }
         WM_TIMER if wparam.0 == TIMER_UPDATE_CHECK => {
             // 启动后一次性检查更新（SYS-7）：立刻停掉定时器，不留常驻轮询
             unsafe {
@@ -233,6 +243,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         WM_OVERLAY_DONE => {
             if let Some(app) = app_from(hwnd) {
                 app.register_hotkeys(); // 重注册截图期间撤销的贴图热键
+                // 截图 / 长截图结束：恢复划词翻译监听
+                crate::selection_translate::set_paused(false);
                 // 本次改过的运行时偏好（保存格式/目录、颜色、线型、徽标、取色格式、水印字号、
                 // 文字默认样式）统一写回配置（issue #320）
                 super::writeback::apply_overlay_done(app);

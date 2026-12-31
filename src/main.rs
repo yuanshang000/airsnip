@@ -18,6 +18,7 @@ pub mod overlay;
 pub mod perf;
 pub mod pin;
 pub mod render;
+pub mod selection_translate;
 pub mod settings;
 pub mod speech;
 pub mod theme;

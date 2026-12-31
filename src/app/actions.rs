@@ -20,6 +20,8 @@ impl App {
             return;
         }
         crate::perf::mark_capture_start();
+        // 截图 / 长截图期间暂停划词翻译（隐藏小蓝点、取消检测、摘钩子），结束后恢复
+        crate::selection_translate::set_paused(true);
         let hinstance = self.hinstance.0 as usize;
         let main_hwnd = self.hwnd.0 as usize; // HWND 非 Send，跨线程传原生值
         let max_height = self.config.longshot_max_height;
@@ -200,6 +202,8 @@ impl App {
         crate::ocr::result_window::notify_settings_changed();
         // 语音输入（ADR 0072）：按最新启用/配置启动、更新或释放常驻宿主
         self.sync_speech();
+        // 划词翻译（ADR 0074）：开关 / 尺寸 / 排除进程等立即生效，无需重启
+        crate::selection_translate::sync(&self.config.selection_translate);
         self.register_hotkeys();
         // 托盘 tooltip 是建图标时写进 `NOTIFYICONDATA` 的（菜单每次点击重建，不用管）：
         // 改语言后要重设一次，否则切了语言、tooltip 还是旧文案。NIM_ADD 对已存在项是原地更新。

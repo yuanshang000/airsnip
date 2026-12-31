@@ -20,6 +20,7 @@ mod ocrpage;
 #[cfg(test)]
 mod render_tests;
 mod savepage;
+mod selectionpage;
 mod surface;
 mod textbox;
 mod theme_watch;
