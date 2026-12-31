@@ -36,12 +36,12 @@ fn cancel_in_flight(state: &mut State) {
 
 /// 点击翻译 / 重新翻译：始终基于当前原文或截图与当前设置发起一次新请求。
 /// 原生图片翻译会在上传前弹确认框，拒绝或配置无效时不发送任何内容。
-pub(super) fn start_translation() {
+pub(super) fn start_translation() -> bool {
     let full = Config::load();
     let api_key = SecretStore::load_api_key(&Config::config_dir());
     let has_key = api_key.is_some();
     let Ok(mut state) = shared().lock() else {
-        return;
+        return false;
     };
     let settings = full.ocr.translation;
     let errors = validate_translation_settings(&settings, has_key);
@@ -50,53 +50,53 @@ pub(super) fn start_translation() {
     if native {
         if !settings.uses_native_image() {
             refresh(&state);
-            return;
+            return false;
         }
     } else if state.current_source().is_none() {
         refresh(&state);
-        return;
+        return false;
     }
     if !settings.enabled {
         refresh(&state);
-        return;
+        return false;
     }
     if let Some(error) = errors.into_iter().next() {
         cancel_in_flight(&mut state);
         state.translation.fail(TranslateError::Config(error));
         refresh(&state);
-        return;
+        return false;
     }
     if native {
         let Some(image) = state.model.image().cloned() else {
             refresh(&state);
-            return;
+            return false;
         };
         let owner = state.ocr_hwnd;
         drop(state);
         if !confirm_image_upload(owner, &settings) {
-            return;
+            return false;
         }
         let Ok(mut state) = shared().lock() else {
-            return;
+            return false;
         };
         if !matches!(state.model.state(), OcrViewState::NativeImage { .. }) || state.model.image() != Some(&image) {
-            return;
+            return false;
         }
         cancel_in_flight(&mut state);
         let Some((generation, snapshot)) = state.translation.start_image(image, &settings, has_key) else {
             refresh(&state);
-            return;
+            return false;
         };
         let token = TranslationToken::default();
         state.token = Some(token.clone());
         refresh(&state);
         drop(state);
         spawn_translation(generation, snapshot, String::new(), token);
-        return;
+        return true;
     }
     let Some(source) = state.current_source() else {
         refresh(&state);
-        return;
+        return false;
     };
     cancel_in_flight(&mut state);
     let api_key = if settings.provider == ProviderKind::IndexTranslate {
@@ -106,18 +106,19 @@ pub(super) fn start_translation() {
     };
     let Some((generation, snapshot)) = state.translation.start(source, &settings, has_key) else {
         refresh(&state);
-        return;
+        return false;
     };
     let token = TranslationToken::default();
     state.token = Some(token.clone());
     refresh(&state);
     drop(state);
     spawn_translation(generation, snapshot, api_key, token);
+    true
 }
 
 /// 「重新翻译」：语义与首次翻译一致，但可在完成 / 错误 / 取消态直接发起新请求。
-pub(super) fn retry_translation() {
-    start_translation();
+pub(super) fn retry_translation() -> bool {
+    start_translation()
 }
 
 fn spawn_translation(generation: u64, snapshot: TranslationSnapshot, api_key: String, token: TranslationToken) {
@@ -172,17 +173,17 @@ fn spawn_translation(generation: u64, snapshot: TranslationSnapshot, api_key: St
     }
 }
 
-/// 复制译文（仅完成态有内容）。
-pub(super) fn copy_translation_text() {
+/// 复制译文（仅完成态有内容）；返回 `None` 表示当前没有可复制译文，`Some(ok)` 表示剪贴板写入结果。
+pub(super) fn copy_translation_text() -> Option<bool> {
     let Ok(state) = shared().lock() else {
-        return;
+        return None;
     };
     let text = match state.translation.state() {
         TranslateViewState::Done { text, .. } => text.clone(),
-        _ => return,
+        _ => return None,
     };
     drop(state);
-    let _ = crate::output::copy_text_to_clipboard(&text);
+    Some(crate::output::copy_text_to_clipboard(&text).is_ok())
 }
 
 pub(super) fn cancel_translation() {
@@ -212,6 +213,23 @@ pub(super) fn close_trans_window(state: &mut State) {
     state.pending_translate = false;
 }
 
+/// 把服务类型写回设置；切到 Index-Translate 时与设置页一致，预置官方地址与模型。
+/// 返回是否真的发生了变化。
+pub(super) fn apply_provider_settings(
+    settings: &mut crate::settings::TranslationSettings,
+    provider: ProviderKind,
+) -> bool {
+    if settings.provider == provider {
+        return false;
+    }
+    settings.provider = provider;
+    if provider == ProviderKind::IndexTranslate {
+        settings.base_url = crate::settings::INDEX_TRANSLATE_DEFAULT_BASE_URL.to_string();
+        settings.model = crate::settings::INDEX_TRANSLATE_DEFAULT_MODEL.to_string();
+    }
+    true
+}
+
 /// 选择目标语言：只更新目标语言并立即重译（不重新 OCR）；未打开翻译时只保存设置。
 pub(super) fn set_target_language(code: &str) {
     let mut cfg = Config::load();
@@ -232,92 +250,42 @@ pub(super) fn set_target_language(code: &str) {
     }
 }
 
-/// 自动重译总开关：原生图片结果一律不在设置变化时自动上传。
-fn should_auto_retranslate(
-    native_image: bool,
-    translation_requested: bool,
-    has_source: bool,
-    enabled: bool,
-    snapshot_changed: bool,
-    config_error: bool,
-) -> bool {
-    !native_image
-        && should_retranslate(
-            translation_requested,
-            has_source,
-            enabled,
-            snapshot_changed,
-            config_error,
-        )
-}
-
-/// 设置变化后是否需要基于当前原文重译（只重启翻译，不重新 OCR）。
-fn should_retranslate(
-    translation_requested: bool,
-    has_source: bool,
-    enabled: bool,
-    snapshot_changed: bool,
-    config_error: bool,
-) -> bool {
-    translation_requested && has_source && enabled && (snapshot_changed || config_error)
-}
-
-/// 设置保存后：若翻译面板已打开且配置发生变化，只重新发起翻译（不重新识别）。
-pub(super) fn maybe_retranslate_on_settings_changed() {
-    let should = {
-        let Ok(state) = shared().lock() else {
-            return;
-        };
-        let cfg = Config::load().ocr.translation;
-        let snapshot_changed = state.translation.snapshot().is_some_and(|snap| snap.settings != cfg);
-        let config_error = matches!(
-            state.translation.state(),
-            TranslateViewState::Error {
-                error: TranslateError::Config(_),
-                ..
-            }
-        );
-        // 原生图片模式不得在设置保存后自动上传截图：仅刷新窗口，由用户点击重试并确认。
-        let native_image = matches!(state.model.state(), OcrViewState::NativeImage { .. })
-            || state
-                .translation
-                .snapshot()
-                .is_some_and(|snap| snap.source_image.is_some());
-        should_auto_retranslate(
-            native_image,
-            state.translation_requested,
-            state.current_source().is_some(),
-            cfg.enabled,
-            snapshot_changed,
-            config_error,
-        )
-    };
-    if should {
-        start_translation();
+/// 选择翻译服务类型：写回配置并重译（不重新 OCR）；原生图片模式先刷新再走带确认的重译。
+pub(super) fn set_provider(provider: ProviderKind) {
+    let mut cfg = Config::load();
+    if !apply_provider_settings(&mut cfg.ocr.translation, provider) {
+        return;
+    }
+    cfg.save();
+    let native_open = shared().lock().ok().is_some_and(|state| {
+        state.translation_requested && matches!(state.model.state(), OcrViewState::NativeImage { .. })
+    });
+    if native_open {
+        crate::ocr::result_window::refresh_window();
+        let _ = start_translation();
+    } else {
+        crate::ocr::result_window::notify_settings_changed();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ocr::result_auto_retranslate::should_retranslate;
     use crate::ocr::result_state::State;
 
     #[test]
-    fn native_image_never_auto_retranslates_on_settings_change() {
-        assert!(!should_auto_retranslate(true, true, true, true, true, false));
-        assert!(!should_auto_retranslate(true, true, true, true, false, true));
-        assert!(should_auto_retranslate(false, true, true, true, true, false));
-        assert!(should_auto_retranslate(false, true, true, true, false, true));
-    }
-
-    #[test]
-    fn retranslate_decision_requires_open_panel_source_and_enabled() {
-        assert!(!should_retranslate(false, true, true, true, false));
-        assert!(!should_retranslate(true, false, true, true, false));
-        assert!(!should_retranslate(true, true, false, true, false));
-        assert!(!should_retranslate(true, true, true, false, false));
-        assert!(should_retranslate(true, true, true, true, false));
-        assert!(should_retranslate(true, true, true, false, true));
+    fn provider_switch_presets_index_defaults_once() {
+        let mut settings = crate::settings::TranslationSettings::default();
+        assert_eq!(settings.provider, ProviderKind::GoogleGtx);
+        assert!(apply_provider_settings(&mut settings, ProviderKind::IndexTranslate));
+        assert_eq!(settings.provider, ProviderKind::IndexTranslate);
+        assert_eq!(settings.base_url, crate::settings::INDEX_TRANSLATE_DEFAULT_BASE_URL);
+        assert_eq!(settings.model, crate::settings::INDEX_TRANSLATE_DEFAULT_MODEL);
+        assert!(!apply_provider_settings(&mut settings, ProviderKind::IndexTranslate));
+        assert!(apply_provider_settings(&mut settings, ProviderKind::BingWeb));
+        assert_eq!(settings.provider, ProviderKind::BingWeb);
+        assert_eq!(settings.base_url, crate::settings::INDEX_TRANSLATE_DEFAULT_BASE_URL);
     }
 
     #[test]

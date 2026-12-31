@@ -75,6 +75,8 @@ pub const CLEAR_GAP: i32 = 8;
 pub const KEY_ROW_H: i32 = 46;
 /// 键帽框宽度：能装下 `Shift+F1` 与「按下新键…」即可（右侧固定宽，标签区才稳定）。
 pub const KEYCAP_W: i32 = 100;
+/// 语音翻译行的宽键帽：装下「右 Alt+右 Shift」/「Right Alt+Right Shift」等带左右区分的纯修饰键组合。
+pub const KEYCAP_W_LONG: i32 = 172;
 /// 键帽框高度（与清除按钮同高，视觉上齐平）。
 pub const KEYCAP_H: i32 = 30;
 /// 路径模板输入框的高度（OUT-2 / ADR 0041）：比行矮，留出上下呼吸空间。
@@ -143,7 +145,7 @@ pub enum RowId {
     HotkeyOcr,
     /// 语音输入热键（按一下开始 / 再按停止，支持单按修饰键，ADR 0072）。
     HotkeySpeech,
-    /// 语音翻译热键（按一下开始识别、再按停止后翻译并显示结果，默认 Alt+Shift）。
+    /// 语音翻译热键（按一下开始识别、再按停止后翻译并显示结果，默认右 Alt+右 Shift）。
     HotkeySpeechTranslate,
     /// 贴图热键。
     HotkeyPin,
@@ -749,6 +751,38 @@ mod tests {
                     );
                     assert!(r.clear.w >= 20, "{:?} 在 {scale}x 下清除按钮过小", r.id);
                 }
+            }
+        }
+    }
+
+    /// 语音翻译默认组合键在四种语言与各缩放下必须完整装进宽键帽：
+    /// 写清左右后（`右 Alt+右 Shift` / `Right Alt+Right Shift`）不能溢出或挤压。
+    #[test]
+    fn speech_translate_keycap_fits_localized_chord() {
+        use crate::i18n::{Key, Lang, SettingsKey as K, text};
+        for lang in Lang::ALL {
+            let chord = format!(
+                "{}+{}",
+                text(lang, Key::Settings(K::KeyRAlt)),
+                text(lang, Key::Settings(K::KeyRShift))
+            );
+            for scale in [1.0f32, 1.25, 1.5, 2.0] {
+                let spec = crate::render::text::FontSpec::new(16.0 * scale);
+                let (tw, _) = crate::render::text::measure(&chord, &spec);
+                let l = layout(Section::Hotkeys, scale);
+                let row = l
+                    .items
+                    .iter()
+                    .find_map(|i| match i {
+                        Item::Row(r) if r.id == RowId::HotkeySpeechTranslate => Some(r),
+                        _ => None,
+                    })
+                    .expect("应布局语音翻译行");
+                assert!(
+                    tw + 8.0 * scale <= row.control.w as f32,
+                    "{lang:?} @{scale}x：键帽文本「{chord}」宽 {tw:.1} 超过键帽 {}",
+                    row.control.w
+                );
             }
         }
     }

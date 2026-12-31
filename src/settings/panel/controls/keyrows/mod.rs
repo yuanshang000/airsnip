@@ -202,7 +202,7 @@ mod tests {
             ("上次区域", "R".into()),
             ("OCR 识别", "T".into()),
             ("语音输入", "右 Alt".into()),
-            ("语音翻译", "Alt+Shift".into()),
+            ("语音翻译", "右 Alt+右 Shift".into()),
             ("保存", "Ctrl+S".into()),
             ("快速保存", "Alt+S".into()),
             ("贴图", "F3".into()),

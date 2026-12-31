@@ -162,7 +162,7 @@ pub(crate) fn refresh_window() {
 /// 设置保存后通知已打开的结果窗口刷新（翻译开关/配置/引擎名称实时生效，TR-02/SET-05）。
 pub(crate) fn notify_settings_changed() {
     refresh_window();
-    result_translate::maybe_retranslate_on_settings_changed();
+    super::result_auto_retranslate::maybe_retranslate_on_settings_changed();
 }
 
 pub(super) fn ensure_ocr_window(state: &mut super::result_state::State) {
@@ -232,10 +232,10 @@ fn finish_ocr(generation: u64, result: Result<Vec<crate::ocr::OcrLine>, OcrError
 
 /// 重新识别：保留同一裁剪重跑 OCR（失败后重试与原文区「重新识别」共用）。
 /// 清空编辑覆盖与旧译文；若翻译面板已打开，识别完成后自动重新翻译。
-pub(super) fn retry_ocr() {
+pub(super) fn retry_ocr() -> bool {
     let retry = {
         let Ok(mut state) = shared().lock() else {
-            return;
+            return false;
         };
         if state.ocr_local_error {
             None
@@ -244,7 +244,7 @@ pub(super) fn retry_ocr() {
         }
     };
     let Some((generation, image)) = retry else {
-        return;
+        return false;
     };
     if let Ok(mut state) = shared().lock() {
         state.reset_for_new_ocr();
@@ -258,6 +258,7 @@ pub(super) fn retry_ocr() {
         }
     }
     spawn_recognition(generation, image);
+    true
 }
 
 pub(super) fn open_settings() {

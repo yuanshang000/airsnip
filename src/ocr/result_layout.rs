@@ -4,6 +4,20 @@
 use crate::ocr::result_style::{CARD_FOOTER_H, CARD_HEADER_H, CARD_INSET, PAD, scaled};
 use crate::overlay::geometry::SelRect;
 
+pub(super) const BASE_W: f32 = 760.0;
+pub(super) const BASE_H: f32 = 620.0;
+
+pub(super) fn window_size(scale: f32) -> (i32, i32) {
+    ((BASE_W * scale).round() as i32, (BASE_H * scale).round() as i32)
+}
+
+pub(super) fn min_window_size(scale: f32) -> (i32, i32) {
+    (
+        ((BASE_W - 100.0) * scale).round() as i32,
+        ((BASE_H - 140.0) * scale).round() as i32,
+    )
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct CardLayout {
     pub ocr: SelRect,

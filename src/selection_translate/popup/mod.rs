@@ -20,7 +20,7 @@ mod window;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{
-    HWND_NOTOPMOST, HWND_TOPMOST, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SetWindowPos, ShowWindow,
+    HWND_NOTOPMOST, HWND_TOPMOST, KillTimer, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SetWindowPos, ShowWindow,
 };
 
 use crate::selection_translate::positioning::RectPx;
@@ -28,6 +28,10 @@ use crate::settings::SelectionTranslateSettings;
 
 use state::{Geom, with_state};
 use view::PopupView;
+
+/// 复制成功提示的显示时长与定时器（提示到期后重绘清除）。
+pub(super) const COPIED_HINT_MS: u32 = 1500;
+pub(super) const TIMER_COPIED: usize = 0x7D01;
 
 /// 初始化（主线程一次）。
 pub(super) fn init(main_hwnd: isize) {
@@ -49,6 +53,9 @@ pub(super) fn open(
     let Some(hwnd) = window::ensure_window(hinstance) else {
         return;
     };
+    unsafe {
+        let _ = KillTimer(Some(HWND(hwnd as *mut core::ffi::c_void)), TIMER_COPIED);
+    }
     let anchor = selection_rect
         .map(|(x, y, w, h)| (x.saturating_add(w / 2), y.saturating_add(h / 2)))
         .unwrap_or(point);
@@ -102,6 +109,7 @@ pub(super) fn close() {
     .unwrap_or(0);
     if hwnd != 0 {
         unsafe {
+            let _ = KillTimer(Some(HWND(hwnd as *mut core::ffi::c_void)), TIMER_COPIED);
             let _ = ShowWindow(HWND(hwnd as *mut core::ffi::c_void), SW_HIDE);
         }
     }
@@ -173,8 +181,10 @@ pub(super) fn on_translation_done() {
             }
         }
     });
-    if let Some(text) = copy {
-        let _ = crate::output::copy_text_to_clipboard(&text);
+    if let Some(text) = copy
+        && crate::output::copy_text_to_clipboard(&text).is_ok()
+    {
+        actions::set_copied(state::Action::CopyTrans);
     }
     refresh();
 }

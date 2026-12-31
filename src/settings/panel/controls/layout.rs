@@ -7,8 +7,8 @@ use crate::overlay::geometry::SelRect;
 use crate::settings::ProviderKind;
 
 use super::{
-    CELLPAD, CLEAR_BTN, CLEAR_GAP, CONTENT_HEADER_H, H, HOVER_PAD, INPUT_H, Item, KEY_ROW_H, KEYCAP_H, KEYCAP_W,
-    KeyGroup, Layout, NAV_H, NAV_W, OcrTab, PAD, ROW_H, Row, RowId, RowKind, SaveTab, Section, TransTab, W, sections,
+    CELLPAD, CLEAR_BTN, CLEAR_GAP, CONTENT_HEADER_H, H, HOVER_PAD, INPUT_H, Item, KEY_ROW_H, KEYCAP_H, KeyGroup,
+    Layout, NAV_H, NAV_W, OcrTab, PAD, ROW_H, Row, RowId, RowKind, SaveTab, Section, TransTab, W, sections,
 };
 
 /// 内容区 [left, right] 外扩 `HOVER_PAD` 得到悬停高亮矩形（四周留出内边距）。
@@ -66,12 +66,12 @@ pub(super) fn mk_row(id: RowId, kind: RowKind, label: &'static str, y: i32, s: f
 
 /// 快捷键单元格（ADR 0041：**标签左、键帽右**并排）：
 /// 标签垂直居中在左，右侧固定宽的键帽框，最右是清除按钮（不压键帽）。
-pub(super) fn mk_key_cell(id: RowId, label: &'static str, x: i32, y: i32, w: i32, s: f32) -> Row {
+pub(super) fn mk_key_cell(id: RowId, label: &'static str, x: i32, y: i32, w: i32, keycap_w: i32, s: f32) -> Row {
     let h = (KEY_ROW_H as f32 * s) as i32;
     let cellpad = (CELLPAD as f32 * s) as i32;
     let btn = (CLEAR_BTN as f32 * s) as i32;
     let gap = (CLEAR_GAP as f32 * s) as i32;
-    let cap = (KEYCAP_W as f32 * s) as i32;
+    let cap = (keycap_w as f32 * s) as i32;
     let caph = (KEYCAP_H as f32 * s) as i32;
     // 内容区 = 单元格左右各缩进 `CELLPAD`；悬停高亮再外扩 `HOVER_PAD`
     let (content_l, content_r) = (x + cellpad, x + w - cellpad);

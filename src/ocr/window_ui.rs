@@ -23,6 +23,7 @@ pub(super) enum WindowAction {
     SelectAll,
     Pin,
     TargetLang,
+    Provider,
     TabOcr,
     TabTrans,
     Cancel,
@@ -95,6 +96,14 @@ impl Drop for Canvas {
     }
 }
 
+/// 当前选区归属区域：原文可编辑，译文只读可选中复制。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum SelectTarget {
+    #[default]
+    Ocr,
+    Trans,
+}
+
 /// 每个结果窗口线程私有的 UI 上下文（通过 `GWLP_USERDATA` 挂到窗口）。
 pub(super) struct WindowCtx {
     pub(super) canvas: Option<Canvas>,
@@ -106,6 +115,8 @@ pub(super) struct WindowCtx {
     pub(super) max_trans_scroll: f32,
     pub(super) scale: f32,
     pub(super) selection: super::result_select::Selection,
+    /// 当前选区归属（原文 / 译文）；切换区域时清空旧选区。
+    pub(super) selection_target: SelectTarget,
     /// 原文文本是否持有键盘焦点（显示光标、接收输入）。
     pub(super) editing: bool,
     /// 最近一次鼠标客户区坐标（滚轮按悬停卡片分流）。
@@ -119,6 +130,10 @@ pub(super) struct WindowCtx {
     pub(super) edit_epoch: u64,
     /// 目标语言下拉状态（结果窗口自绘下拉，与设置页同款）。
     pub(super) lang_menu: super::result_lang_menu::LangMenuState,
+    /// 翻译服务类型下拉状态（与目标语言下拉同款）。
+    pub(super) provider_menu: super::result_provider_menu::ProviderMenuState,
+    /// 最近一次按钮反馈提示（定时器到期清除）。
+    pub(super) toast: Option<super::result_toast::Toast>,
     /// 结果窗口是否曾处于激活态（用于「非置顶的划词结果点外部关闭」）。
     pub(super) was_active: bool,
 }
@@ -135,6 +150,7 @@ impl WindowCtx {
             max_trans_scroll: 0.0,
             scale: 1.0,
             selection: super::result_select::Selection::new(),
+            selection_target: SelectTarget::Ocr,
             editing: false,
             cursor: (0, 0),
             ocr_card: SelRect { x: 0, y: 0, w: 0, h: 0 },
@@ -142,6 +158,8 @@ impl WindowCtx {
             active_tab: 0,
             edit_epoch: 0,
             lang_menu: super::result_lang_menu::LangMenuState::default(),
+            provider_menu: super::result_provider_menu::ProviderMenuState::default(),
+            toast: None,
             was_active: false,
         }
     }
@@ -156,6 +174,8 @@ pub(super) struct PaintOut {
     pub(super) trans_card: SelRect,
     /// 目标语言下拉展开时的列表几何（收起为 `None`）。
     pub(super) lang_menu: Option<super::result_lang_menu::LangMenuGeom>,
+    /// 服务类型下拉展开时的列表几何（收起为 `None`）。
+    pub(super) provider_menu: Option<super::result_provider_menu::ProviderMenuGeom>,
 }
 
 /// 绘制并刷新窗口上下文（按钮命中区、滚动范围与滚动位置钳制）。
@@ -191,6 +211,7 @@ pub(super) fn present_window(
         } else {
             ctx.lang_menu.geom = None;
         }
+        ctx.provider_menu.geom = out.provider_menu;
     }
 }
 

@@ -117,6 +117,7 @@ pub(in crate::i18n) fn settings_extra(k: ExtraSettingsKey) -> &'static str {
         SelPopupRetranslate => "再翻訳",
         SelPopupEngine => "翻訳エンジンを切り替え",
         SelPopupMark => "あ",
+        SelPopupCopied => "コピーしました",
         SelAutoHide => "自動非表示時間",
         SelMinLen => "最小テキスト長",
         SelMaxLen => "最大テキスト長",

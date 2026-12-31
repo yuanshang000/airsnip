@@ -40,6 +40,7 @@ pub(super) struct UnifiedPaintModel {
     /// 目标语言原始代码（下拉选中项与语言表匹配用）。
     pub target_language_code: String,
     pub provider: String,
+    pub provider_kind: ProviderKind,
     pub edit_epoch: u64,
 }
 
@@ -112,6 +113,7 @@ pub(super) fn build_unified_model() -> Option<UnifiedPaintModel> {
         target_language: language_label(&target_language),
         target_language_code: target_language,
         provider: provider_label(provider_kind).to_string(),
+        provider_kind,
         edit_epoch: state.edit_epoch,
     })
 }
@@ -148,7 +150,7 @@ fn simple(key: OverlayKey) -> TransPanelBody {
     }
 }
 
-fn provider_label(provider: ProviderKind) -> &'static str {
+pub(super) fn provider_label(provider: ProviderKind) -> &'static str {
     use ExtraSettingsKey as EK;
     match provider {
         ProviderKind::OpenAiCompatible => EK::TransProviderOpenAi.text(),

@@ -10,8 +10,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
-use super::state::with_state;
-use super::{actions, close, hit, menu, refresh};
+use super::state::{Action, with_state};
+use super::{TIMER_COPIED, actions, close, hit, menu, refresh};
 
 const CLASS: PCWSTR = w!("airsnip.selection-popup");
 
@@ -69,6 +69,13 @@ unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
     match msg {
         WM_NCHITTEST => LRESULT(HTCLIENT as isize),
         WM_ERASEBKGND => LRESULT(1),
+        WM_TIMER if wparam.0 == TIMER_COPIED => {
+            let changed = with_state(|st| st.copied.take().is_some()).unwrap_or(false);
+            if changed {
+                refresh();
+            }
+            LRESULT(0)
+        }
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
             let _ = unsafe { BeginPaint(hwnd, &mut ps) };
@@ -214,8 +221,11 @@ unsafe extern "system" fn popup_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
                     st.selection.selected_text(&done)
                 })
                 .flatten();
-                if let Some(selected) = text {
-                    let _ = crate::output::copy_text_to_clipboard(&selected);
+                if let Some(selected) = text
+                    && crate::output::copy_text_to_clipboard(&selected).is_ok()
+                {
+                    actions::set_copied(Action::CopyTrans);
+                    refresh();
                 }
                 return LRESULT(0);
             }

@@ -65,7 +65,7 @@ impl PopupView {
         let card_w = desired.min(max_w);
         let copied = st
             .copied
-            .filter(|(_, at)| at.elapsed() < std::time::Duration::from_millis(1200))
+            .filter(|(_, at)| at.elapsed() < std::time::Duration::from_millis(super::COPIED_HINT_MS as u64))
             .map(|(a, _)| a);
         Self {
             source: st.source.clone(),

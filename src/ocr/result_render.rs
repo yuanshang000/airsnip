@@ -8,28 +8,23 @@ use crate::i18n::{Key, OverlayKey};
 use crate::ocr::result_header::{build_footer, header_label, paint_header};
 use crate::ocr::result_lang_menu::{self, LangMenuView};
 use crate::ocr::result_layout::cards;
-use crate::ocr::result_style::{
-    CARD_HEADER_H, CARD_INSET, accent_ink, draw_card, draw_chip_at, fill_window, scaled, text_size, translation_ink,
-};
+use crate::ocr::result_provider_menu::{self, ProviderMenuView};
+use crate::ocr::result_style::{CARD_HEADER_H, accent_ink, draw_card, draw_chip_at, fill_window, scaled};
 use crate::ocr::result_text::{body_font, draw_caret, paint_content_segments, secondary_font};
+use crate::ocr::result_toast;
+use crate::ocr::result_trans_header;
 use crate::ocr::result_unified_model::{OcrBody, TransPanelBody, UnifiedPaintModel};
 use crate::ocr::result_widgets::draw_scrollbar;
 use crate::ocr::window_ui::{Button, PaintOut, WindowAction};
-use crate::overlay::geometry::SelRect;
 use crate::theme::Palette;
 
-pub(super) const BASE_W: f32 = 760.0;
-pub(super) const BASE_H: f32 = 620.0;
-
-pub(super) fn window_size(scale: f32) -> (i32, i32) {
-    ((BASE_W * scale).round() as i32, (BASE_H * scale).round() as i32)
-}
-
-pub(super) fn min_window_size(scale: f32) -> (i32, i32) {
-    (
-        ((BASE_W - 160.0) * scale).round() as i32,
-        ((BASE_H - 140.0) * scale).round() as i32,
-    )
+/// 结果窗口叠加层视图快照：两个下拉菜单的状态与按钮反馈提示。
+#[derive(Default)]
+pub(super) struct OverlayView {
+    pub(super) lang_menu: LangMenuView,
+    pub(super) provider_menu: ProviderMenuView,
+    pub(super) toast: Option<String>,
+    pub(super) trans_selection: Option<(usize, usize)>,
 }
 
 fn count_text(n: usize) -> String {
@@ -49,7 +44,7 @@ pub(super) fn paint_unified(
     caret: Option<usize>,
     editing: bool,
     active_tab: u8,
-    lang_menu: LangMenuView,
+    overlay: OverlayView,
 ) -> PaintOut {
     fill_window(pixmap, p);
     let w = pixmap.width() as i32;
@@ -163,39 +158,17 @@ pub(super) fn paint_unified(
     }
     buttons.extend(build_footer(pixmap, &ocr_specs, layout.ocr_footer, hover, scale, p));
 
-    // ── 翻译卡片 ──
-    let trans_title_end = header_label(
+    // ── 翻译卡片头部（标题、目标语言下拉、复制译文按钮）──
+    let lang_rect = result_trans_header::paint(
         pixmap,
         layout.trans,
-        OverlayKey::OcrTranslationTitle.text(),
+        model,
         scale,
-        translation_ink(p),
+        p,
+        hover,
+        overlay.lang_menu,
+        &mut buttons,
     );
-    let trans_center_y = layout.trans.y + scaled(CARD_HEADER_H / 2.0, scale);
-    let lang_name = model.target_language.as_str();
-    let lang_w = result_lang_menu::trigger_width(lang_name, scale);
-    let lang_h = scaled(30.0, scale);
-    let lang_rect = SelRect {
-        x: trans_title_end + scaled(8.0, scale),
-        y: trans_center_y - lang_h / 2,
-        w: lang_w,
-        h: lang_h,
-    };
-    result_lang_menu::draw_trigger(pixmap, lang_rect, lang_name, lang_menu.open, p, scale);
-    buttons.push(Button {
-        action: WindowAction::TargetLang,
-        rect: lang_rect,
-        enabled: true,
-    });
-    let provider = model.provider.as_str();
-    let pw = {
-        let (tw, _) = text_size(provider, secondary_font(scale), false);
-        (tw + 18.0 * scale).round() as i32
-    };
-    let px = layout.trans.x + layout.trans.w - scaled(CARD_INSET, scale) - pw;
-    if px > lang_rect.x + lang_rect.w + scaled(4.0, scale) {
-        draw_chip_at(pixmap, px, trans_center_y, provider, Some(translation_ink(p)), scale, p);
-    }
 
     let mut trans_segments: Vec<(&str, f32, [u8; 4])> = Vec::new();
     match &model.trans_body {
@@ -219,6 +192,10 @@ pub(super) fn paint_unified(
             }
         }
     }
+    let trans_ink = crate::ocr::result_style::translation_ink(p);
+    let trans_selection = matches!(&model.trans_body, TransPanelBody::Done(_))
+        .then_some(overlay.trans_selection)
+        .flatten();
     let max_trans_scroll = paint_content_segments(
         pixmap,
         layout.trans_body,
@@ -226,8 +203,8 @@ pub(super) fn paint_unified(
         &trans_segments,
         scale,
         trans_scroll,
-        None,
-        [0, 0, 0, 0],
+        trans_selection,
+        [trans_ink[0], trans_ink[1], trans_ink[2], 64],
     );
     draw_scrollbar(
         pixmap,
@@ -239,6 +216,19 @@ pub(super) fn paint_unified(
         scale,
         p,
     );
+    // 翻译卡片底部：左侧动作按钮，右侧服务类型下拉（与目标语言下拉同款）。
+    let footer = layout.trans_footer;
+    let provider_rect = result_trans_header::paint_provider_footer(
+        pixmap,
+        footer,
+        model,
+        overlay.provider_menu.open,
+        scale,
+        p,
+        &mut buttons,
+    );
+    let mut button_area = footer;
+    button_area.w = (button_area.w - provider_rect.w - scaled(8.0, scale)).max(scaled(40.0, scale));
     let can_translate = model.source_present && model.translation_enabled;
     let mut trans_specs: Vec<(WindowAction, &str, bool)> = Vec::new();
     match &model.trans_body {
@@ -253,11 +243,6 @@ pub(super) fn paint_unified(
             trans_specs.push((WindowAction::Settings, OverlayKey::OcrTranslationSettings.text(), true));
         }
         TransPanelBody::Done(_) => {
-            trans_specs.push((
-                WindowAction::CopyTranslation,
-                OverlayKey::OcrCopyTranslation.text(),
-                true,
-            ));
             trans_specs.push((
                 WindowAction::Retranslate,
                 OverlayKey::OcrRetranslate.text(),
@@ -274,12 +259,32 @@ pub(super) fn paint_unified(
             trans_specs.push((WindowAction::Settings, OverlayKey::OcrTranslationSettings.text(), true));
         }
     }
-    buttons.extend(build_footer(pixmap, &trans_specs, layout.trans_footer, hover, scale, p));
+    buttons.extend(build_footer(pixmap, &trans_specs, button_area, hover, scale, p));
 
-    // 目标语言下拉列表画在所有窗口内容与按钮之上（与设置页下拉同款浮层）
-    let lang_menu_geom = lang_menu
-        .open
-        .then(|| result_lang_menu::paint_list(pixmap, lang_rect, &model.target_language_code, lang_menu, scale, p));
+    if let Some(text) = overlay.toast.as_deref() {
+        result_toast::paint(pixmap, text, scale);
+    }
+    // 下拉列表画在所有窗口内容与按钮之上（与设置页下拉同款浮层）
+    let lang_menu_geom = overlay.lang_menu.open.then(|| {
+        result_lang_menu::paint_list(
+            pixmap,
+            lang_rect,
+            &model.target_language_code,
+            overlay.lang_menu,
+            scale,
+            p,
+        )
+    });
+    let provider_menu_geom = overlay.provider_menu.open.then(|| {
+        result_provider_menu::paint_list(
+            pixmap,
+            provider_rect,
+            model.provider_kind,
+            overlay.provider_menu,
+            scale,
+            p,
+        )
+    });
 
     PaintOut {
         buttons,
@@ -288,12 +293,14 @@ pub(super) fn paint_unified(
         ocr_card: layout.ocr,
         trans_card: layout.trans,
         lang_menu: lang_menu_geom,
+        provider_menu: provider_menu_geom,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ocr::result_layout::{min_window_size, window_size};
     use crate::ocr::result_text::{body_font, secondary_font};
     use crate::ocr::result_window_font_sizes;
 
@@ -312,6 +319,7 @@ mod tests {
             target_language: "简体中文".into(),
             target_language_code: "zh-CN".into(),
             provider: "Google 翻译（GTX）".into(),
+            provider_kind: crate::settings::ProviderKind::GoogleGtx,
             edit_epoch: 0,
         }
     }
@@ -332,7 +340,7 @@ mod tests {
             None,
             false,
             0,
-            LangMenuView::default(),
+            OverlayView::default(),
         )
     }
 
@@ -357,6 +365,7 @@ mod tests {
             WindowAction::Translate,
             WindowAction::Settings,
             WindowAction::TargetLang,
+            WindowAction::Provider,
             WindowAction::Close,
             WindowAction::TabOcr,
             WindowAction::TabTrans,
@@ -464,7 +473,7 @@ mod tests {
                     None,
                     false,
                     0,
-                    LangMenuView::default(),
+                    OverlayView::default(),
                 );
                 for (i, b) in out.buttons.iter().enumerate() {
                     assert!(
@@ -481,6 +490,185 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// 服务类型下拉在最长的四语标签与最小窗口下仍须存在且不与头部 / 底部按钮重叠。
+    #[test]
+    fn provider_dropdown_fits_with_long_localized_labels() {
+        use crate::i18n::{ExtraSettingsKey as EK, Key, Lang, text};
+        let provider_keys = [
+            EK::TransProviderGoogle,
+            EK::TransProviderOpenAi,
+            EK::TransProviderCustom,
+            EK::TransProviderBing,
+            EK::TransProviderIndex,
+        ];
+        for lang in Lang::ALL {
+            let longest_target = crate::i18n::target_language_names(lang)
+                .iter()
+                .max_by_key(|name| name.chars().count())
+                .copied()
+                .unwrap_or("简体中文");
+            // 选字符数最长的服务名做最坏情况绘制检查（完整全量宽度校验在下方）。
+            let provider = provider_keys
+                .iter()
+                .map(|k| text(lang, Key::ExtraSettings(*k)))
+                .max_by_key(|name| name.chars().count())
+                .unwrap_or("Google Translate (GTX)");
+            let mut m = model(
+                OcrBody::Text("Hello World".into()),
+                TransPanelBody::Done("你好，世界".into()),
+            );
+            m.provider = provider.to_string();
+            m.target_language = longest_target.to_string();
+            for scale in [1.0f32, 2.0] {
+                let (sw, sh) = window_size(scale);
+                let (mw, mh) = min_window_size(scale);
+                for (w, h) in [(sw, sh), (mw, mh)] {
+                    let mut pixmap = Pixmap::new(w as u32, h as u32).unwrap();
+                    let out = paint_unified(
+                        &mut pixmap,
+                        &m,
+                        scale,
+                        &crate::theme::LIGHT,
+                        None,
+                        0.0,
+                        0.0,
+                        None,
+                        None,
+                        false,
+                        0,
+                        OverlayView::default(),
+                    );
+                    let provider_btn = out
+                        .buttons
+                        .iter()
+                        .find(|b| b.action == WindowAction::Provider)
+                        .unwrap_or_else(|| panic!("{lang:?} @{scale}x {w}x{h} 缺少服务下拉：{provider}"));
+                    assert!(
+                        provider_btn.rect.x >= 0
+                            && provider_btn.rect.x + provider_btn.rect.w <= w
+                            && provider_btn.rect.w > 0,
+                        "{lang:?} @{scale}x {w}x{h} 服务下拉越界：{provider:?} {:?}",
+                        provider_btn.rect
+                    );
+                    for other in &out.buttons {
+                        if other.action == WindowAction::Provider {
+                            continue;
+                        }
+                        let overlap = provider_btn.rect.x < other.rect.x + other.rect.w
+                            && other.rect.x < provider_btn.rect.x + provider_btn.rect.w
+                            && provider_btn.rect.y < other.rect.y + other.rect.h
+                            && other.rect.y < provider_btn.rect.y + provider_btn.rect.h;
+                        assert!(
+                            !overlap,
+                            "{lang:?} @{scale}x {w}x{h} 服务下拉「{provider}」与 {:?} 重叠：{:?} / {:?}",
+                            other.action, provider_btn.rect, other.rect
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// 四语 × 全部服务 × 三种翻译状态：底部动作按钮与服务下拉的总宽度必须装得下，
+    /// 不能靠截断最后一个按钮来腾位置。
+    #[test]
+    fn translation_footer_fits_every_language_provider_and_state() {
+        use crate::i18n::{ExtraSettingsKey as EK, Key, Lang, OverlayKey as OK, text};
+        use crate::ocr::result_buttons::button_width;
+        let provider_keys = [
+            EK::TransProviderGoogle,
+            EK::TransProviderOpenAi,
+            EK::TransProviderCustom,
+            EK::TransProviderBing,
+            EK::TransProviderIndex,
+        ];
+        let footer_w = {
+            let (w, h) = min_window_size(1.0);
+            cards(w, h, 1.0).trans_footer.w
+        };
+        for lang in Lang::ALL {
+            for pkey in provider_keys {
+                let provider = text(lang, Key::ExtraSettings(pkey));
+                let pw = result_lang_menu::trigger_width(provider, 1.0);
+                let states: [[(WindowAction, &str); 2]; 3] = [
+                    [
+                        (WindowAction::Translate, text(lang, Key::Overlay(OK::OcrTranslate))),
+                        (
+                            WindowAction::Settings,
+                            text(lang, Key::Overlay(OK::OcrTranslationSettings)),
+                        ),
+                    ],
+                    [
+                        (WindowAction::Retranslate, text(lang, Key::Overlay(OK::OcrRetranslate))),
+                        (
+                            WindowAction::Settings,
+                            text(lang, Key::Overlay(OK::OcrTranslationSettings)),
+                        ),
+                    ],
+                    [
+                        (WindowAction::Cancel, text(lang, Key::Overlay(OK::OcrCancel))),
+                        (
+                            WindowAction::Settings,
+                            text(lang, Key::Overlay(OK::OcrTranslationSettings)),
+                        ),
+                    ],
+                ];
+                for specs in states {
+                    let buttons: i32 = specs
+                        .iter()
+                        .map(|(action, label)| button_width(*action, label, 1.0))
+                        .sum();
+                    let need = buttons + 8 + pw + 8;
+                    assert!(
+                        need <= footer_w,
+                        "{lang:?}「{provider}」底部按钮+服务下拉宽 {need} 超过最小窗口页脚 {footer_w}",
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn toast_changes_rendered_pixels() {
+        let m = model(OcrBody::Text("Hello".into()), TransPanelBody::Done("你好".into()));
+        let (w, h) = window_size(1.0);
+        let mut plain = Pixmap::new(w as u32, h as u32).unwrap();
+        let mut with_toast = Pixmap::new(w as u32, h as u32).unwrap();
+        let _ = paint_unified(
+            &mut plain,
+            &m,
+            1.0,
+            &crate::theme::LIGHT,
+            None,
+            0.0,
+            0.0,
+            None,
+            None,
+            false,
+            0,
+            OverlayView::default(),
+        );
+        let out = OverlayView {
+            toast: Some("已复制译文".into()),
+            ..OverlayView::default()
+        };
+        let _ = paint_unified(
+            &mut with_toast,
+            &m,
+            1.0,
+            &crate::theme::LIGHT,
+            None,
+            0.0,
+            0.0,
+            None,
+            None,
+            false,
+            0,
+            out,
+        );
+        assert_ne!(plain.data(), with_toast.data(), "提示应实际绘制到窗口上");
     }
 
     #[test]
@@ -503,7 +691,7 @@ mod tests {
             None,
             false,
             0,
-            LangMenuView::default(),
+            OverlayView::default(),
         );
         let path = std::path::PathBuf::from("target/ocr-ui-preview.png");
         pixmap.save_png(&path).expect("save preview");
@@ -529,7 +717,7 @@ mod tests {
             None,
             false,
             0,
-            LangMenuView::default(),
+            OverlayView::default(),
         );
         paint_unified(
             &mut edited,
@@ -543,7 +731,7 @@ mod tests {
             Some(3),
             true,
             0,
-            LangMenuView::default(),
+            OverlayView::default(),
         );
         assert_ne!(plain.data(), edited.data());
     }

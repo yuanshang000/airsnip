@@ -125,5 +125,6 @@ keys!(
         SelPopupRetranslate,
         SelPopupEngine,
         SelPopupMark,
+        SelPopupCopied,
     }
 );

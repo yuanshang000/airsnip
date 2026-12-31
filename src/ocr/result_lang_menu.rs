@@ -4,7 +4,9 @@
 //! 语言列表与名称取自 `translate::languages`（Google 翻译支持的全部语言）。
 
 use tiny_skia::Pixmap;
+use windows::Win32::Foundation::HWND;
 
+use crate::i18n::{Key, OverlayKey, t_with};
 use crate::ocr::result_style::draw_label;
 use crate::ocr::window_ui::WindowCtx;
 use crate::overlay::geometry::SelRect;
@@ -199,7 +201,7 @@ pub(super) fn paint_list(
 }
 
 /// 展开态下的鼠标按下：命中选项则选择并重译，否则只收起；总是消费这次点击。
-pub(super) fn on_mouse_down(ctx: &mut WindowCtx, x: i32, y: i32) -> bool {
+pub(super) fn on_mouse_down(hwnd: HWND, ctx: &mut WindowCtx, x: i32, y: i32) -> bool {
     if !ctx.lang_menu.open {
         return false;
     }
@@ -207,6 +209,9 @@ pub(super) fn on_mouse_down(ctx: &mut WindowCtx, x: i32, y: i32) -> bool {
         && let Some(code) = languages::LANGUAGES.get(index)
     {
         crate::ocr::result_translate::set_target_language(code);
+        let name = languages::display_name(code);
+        let text = t_with(Key::Overlay(OverlayKey::OcrToastTargetLanguage), &[("lang", &name)]);
+        crate::ocr::result_toast::show(hwnd, ctx, text);
     }
     ctx.lang_menu.open = false;
     ctx.lang_menu.hover = None;
@@ -303,7 +308,7 @@ mod tests {
         assert!(on_wheel(&mut ctx, 120), "应可滚回");
         assert_eq!(ctx.lang_menu.scroll, 10);
         // 选择项写回由 `on_mouse_down` 走配置路径，这里验证未命中时只收起并吞掉抬起
-        assert!(on_mouse_down(&mut ctx, 0, 0));
+        assert!(on_mouse_down(HWND(core::ptr::null_mut()), &mut ctx, 0, 0));
         assert!(!ctx.lang_menu.open && ctx.lang_menu.suppress_click_up);
     }
 

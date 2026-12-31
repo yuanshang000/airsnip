@@ -9,9 +9,9 @@ use crate::settings::ProviderKind;
 
 use super::toolbar_layout::toolbar_rows;
 use super::{
-    CELLPAD, GRID_GAP, H, Item, KEY_ROW_H, KeyGroup, KeyRowSpec, NAV_W, OcrTab, PAD, ROW_H, RowId, RowKind, SaveTab,
-    Section, TabId, TransTab, W, appearance_rows, general_rows, mk_key_cell, mk_row, mk_row_wide, ocr_rows, rows_of,
-    save_tab_specs, tab_bar, translation_rows,
+    CELLPAD, GRID_GAP, H, Item, KEY_ROW_H, KEYCAP_W, KEYCAP_W_LONG, KeyGroup, KeyRowSpec, NAV_W, OcrTab, PAD, ROW_H,
+    RowId, RowKind, SaveTab, Section, TabId, TransTab, W, appearance_rows, general_rows, mk_key_cell, mk_row,
+    mk_row_wide, ocr_rows, rows_of, save_tab_specs, tab_bar, translation_rows,
 };
 
 /// 指定分类的内容行（`group` 只影响快捷键页：画哪一组的键帽；
@@ -92,13 +92,19 @@ fn hotkey_rows(y0: i32, s: f32, group: KeyGroup, bar: &mut Option<SelRect>, item
     let y0 = tab_bar(y0, s, &specs, bar, items);
     let rows: Vec<&KeyRowSpec> = rows_of(group).collect();
     let cols = 2usize;
-    let cell_w = (w - pad + cellpad - cell_x0 - gap * (cols as i32 - 1)) / cols as i32;
+    let full_w = w - pad + cellpad - cell_x0;
+    let cell_w = (full_w - gap * (cols as i32 - 1)) / cols as i32;
     for (i, spec) in rows.iter().enumerate() {
         let col = (i % cols) as i32;
         let row = (i / cols) as i32;
-        let x = cell_x0 + col * (cell_w + gap);
         let y = y0 + row * row_h;
-        items.push(Item::Row(mk_key_cell(spec.id, spec.label.text(), x, y, cell_w, s)));
+        // 语音翻译默认是「右 Alt+右 Shift」，需要更宽的键帽与整行空间，避免文字挤压或溢出。
+        let (x, cw, cap_w) = if spec.id == RowId::HotkeySpeechTranslate {
+            (cell_x0, full_w, KEYCAP_W_LONG)
+        } else {
+            (cell_x0 + col * (cell_w + gap), cell_w, KEYCAP_W)
+        };
+        items.push(Item::Row(mk_key_cell(spec.id, spec.label.text(), x, y, cw, cap_w, s)));
     }
     // 底部两行**固定锚在内容区右下角**（ADR 0041）：三组行数不同（2/3/6 行），
     // 跟着最后一行走的话切页签时按钮与提示会上下跳。贴底部预留 `PAD` 边距，

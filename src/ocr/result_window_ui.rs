@@ -9,32 +9,14 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use crate::ocr::result_actions::{handle_action, refresh_ocr};
 use crate::ocr::result_frame::{hit_zone, hit_zone_result, present_result_window};
 use crate::ocr::result_lang_menu;
-use crate::ocr::result_render::min_window_size;
+use crate::ocr::result_provider_menu;
 use crate::ocr::result_select;
 use crate::ocr::result_state::shared;
+use crate::ocr::result_toast;
 use crate::ocr::result_unified_model::build_unified_model;
 use crate::ocr::result_window::{MSG_PRESENT, MSG_REFRESH, cleanup_all};
+use crate::ocr::result_window_ctx::{apply_min_max_info, ctx_from, cursor_pos, scale_for};
 use crate::ocr::window_ui::{WindowCtx, hit_button, on_wheel};
-
-pub(super) fn scale_for(_hwnd: Option<HWND>) -> f32 {
-    // 与覆盖层同一套缩放规则：固定倍率优先，自动模式按光标所在显示器 DPI + 分辨率补偿。
-    crate::overlay::ui::Ui::resolve(crate::settings::Config::load().ui_scale).scale()
-}
-
-pub(super) unsafe fn ctx_from(hwnd: HWND) -> Option<&'static mut WindowCtx> {
-    let ptr = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) };
-    if ptr == 0 {
-        None
-    } else {
-        Some(unsafe { &mut *(ptr as *mut WindowCtx) })
-    }
-}
-
-fn cursor_pos(lparam: LPARAM) -> (i32, i32) {
-    let x = (lparam.0 & 0xFFFF) as u16 as i16 as i32;
-    let y = ((lparam.0 >> 16) & 0xFFFF) as u16 as i16 as i32;
-    (x, y)
-}
 
 pub(super) unsafe extern "system" fn ocr_wndproc(
     window: HWND,
@@ -52,6 +34,14 @@ pub(super) unsafe extern "system" fn ocr_wndproc(
     if message == MSG_PRESENT {
         present_result_window(window);
         refresh_ocr(window);
+        return LRESULT(0);
+    }
+    if message == WM_TIMER && wparam.0 == result_toast::TIMER_TOAST {
+        if let Some(ctx) = unsafe { ctx_from(window) }
+            && result_toast::clear_on_timer(window, ctx)
+        {
+            refresh_ocr(window);
+        }
         return LRESULT(0);
     }
     if message == WM_ACTIVATE {
@@ -97,10 +87,7 @@ pub(super) unsafe extern "system" fn ocr_wndproc(
         return hit_zone_result(zone);
     }
     if message == WM_GETMINMAXINFO {
-        let scale = unsafe { ctx_from(window) }.map_or(1.0, |ctx| ctx.scale);
-        let (cw, ch) = min_window_size(scale);
-        let info = unsafe { &mut *(lparam.0 as *mut MINMAXINFO) };
-        info.ptMinTrackSize = POINT { x: cw, y: ch };
+        unsafe { apply_min_max_info(window, lparam) };
         return LRESULT(0);
     }
     if message == WM_PAINT {
@@ -136,7 +123,8 @@ pub(super) unsafe extern "system" fn ocr_wndproc(
     if message == WM_LBUTTONDOWN {
         let (x, y) = cursor_pos(lparam);
         if let Some(ctx) = unsafe { ctx_from(window) }
-            && result_lang_menu::on_mouse_down(ctx, x, y)
+            && (result_lang_menu::on_mouse_down(window, ctx, x, y)
+                || result_provider_menu::on_mouse_down(window, ctx, x, y))
         {
             refresh_ocr(window);
             return LRESULT(0);
@@ -161,12 +149,17 @@ pub(super) unsafe extern "system" fn ocr_wndproc(
         let vk = wparam.0 as u32;
         if vk == 0x1B {
             // 下拉展开时 Esc 先收起列表；未展开时才关闭结果窗口。
-            if let Some(ctx) = unsafe { ctx_from(window) }
-                && ctx.lang_menu.open
-            {
-                result_lang_menu::close_menu(&mut ctx.lang_menu);
-                refresh_ocr(window);
-                return LRESULT(0);
+            if let Some(ctx) = unsafe { ctx_from(window) } {
+                if ctx.lang_menu.open {
+                    result_lang_menu::close_menu(&mut ctx.lang_menu);
+                    refresh_ocr(window);
+                    return LRESULT(0);
+                }
+                if ctx.provider_menu.open {
+                    result_provider_menu::close_menu(&mut ctx.provider_menu);
+                    refresh_ocr(window);
+                    return LRESULT(0);
+                }
             }
             // Esc 关闭结果窗口（释放资源并丢弃在途请求）。
             cleanup_all();
@@ -205,6 +198,13 @@ pub(super) unsafe extern "system" fn ocr_wndproc(
                 }
                 return LRESULT(0);
             }
+            if ctx.provider_menu.open {
+                let (cx, cy) = ctx.cursor;
+                if result_provider_menu::update_hover(ctx, cx, cy) {
+                    refresh_ocr(window);
+                }
+                return LRESULT(0);
+            }
             if ctx.selection.is_dragging() {
                 if let Some(model) = build_unified_model() {
                     result_select::mouse_move(ctx, &model, lparam);
@@ -222,11 +222,15 @@ pub(super) unsafe extern "system" fn ocr_wndproc(
     }
     if message == WM_LBUTTONUP {
         // 展开态下按下的那一下只用于选项或收起，抬起被吞掉，不穿透触发按钮。
-        if let Some(ctx) = unsafe { ctx_from(window) }
-            && ctx.lang_menu.suppress_click_up
-        {
-            ctx.lang_menu.suppress_click_up = false;
-            return LRESULT(0);
+        if let Some(ctx) = unsafe { ctx_from(window) } {
+            if ctx.lang_menu.suppress_click_up {
+                ctx.lang_menu.suppress_click_up = false;
+                return LRESULT(0);
+            }
+            if ctx.provider_menu.suppress_click_up {
+                ctx.provider_menu.suppress_click_up = false;
+                return LRESULT(0);
+            }
         }
         if let (Some(ctx), Some(model)) = (unsafe { ctx_from(window) }, build_unified_model())
             && result_select::mouse_up(ctx, &model, lparam)
@@ -258,6 +262,9 @@ pub(super) unsafe extern "system" fn ocr_wndproc(
             if result_lang_menu::on_wheel(ctx, delta) {
                 refresh_ocr(window);
             }
+            return LRESULT(0);
+        }
+        if ctx.provider_menu.open {
             return LRESULT(0);
         }
         if on_wheel(ctx, delta, ctx.scale) {

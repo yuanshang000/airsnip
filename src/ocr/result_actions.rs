@@ -1,39 +1,68 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 统一结果窗口按钮动作分发（ADR 0069 / OCR-06/07、TR-01/13）。
+//! 统一结果窗口按钮动作分发（ADR 0069 / OCR-06/07、TR-01/13）与点击反馈提示。
 
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, GetClientRect, SW_MINIMIZE, ShowWindow};
 
+use crate::i18n::OverlayKey;
 use crate::ocr::result_frame::apply_topmost;
 use crate::ocr::result_lang_menu;
-use crate::ocr::result_render::{paint_unified, window_size};
+use crate::ocr::result_layout::window_size;
+use crate::ocr::result_provider_menu::{self, ProviderMenuView};
+use crate::ocr::result_render::{OverlayView, paint_unified};
 use crate::ocr::result_select;
 use crate::ocr::result_state::shared;
+use crate::ocr::result_toast;
 use crate::ocr::result_translate;
 use crate::ocr::result_unified_model::build_unified_model;
 use crate::ocr::result_window::{cleanup_all, open_settings, reposition_if_needed, retry_ocr};
-use crate::ocr::result_window_ui::{ctx_from, scale_for};
-use crate::ocr::window_ui::{WindowAction, palette, present_window};
+use crate::ocr::result_window_ctx::{ctx_from, scale_for};
+use crate::ocr::window_ui::{SelectTarget, WindowAction, palette, present_window};
 
 pub(super) fn handle_action(window: HWND, action: WindowAction) {
     match action {
-        WindowAction::Translate => result_translate::start_translation(),
-        WindowAction::Retranslate => result_translate::retry_translation(),
-        WindowAction::RecognizeAgain => retry_ocr(),
-        WindowAction::Settings => open_settings(),
+        WindowAction::Translate => {
+            if result_translate::start_translation() {
+                toast(window, OverlayKey::OcrTranslating.text());
+            }
+        }
+        WindowAction::Retranslate => {
+            if result_translate::retry_translation() {
+                toast(window, OverlayKey::OcrTranslating.text());
+            }
+        }
+        WindowAction::RecognizeAgain => {
+            if retry_ocr() {
+                toast(window, OverlayKey::OcrToastRecognizing.text());
+            }
+        }
+        WindowAction::Settings => {
+            open_settings();
+            toast(window, OverlayKey::OcrToastSettingsOpened.text());
+        }
         WindowAction::Copy => copy_ocr_text(window),
-        WindowAction::CopyTranslation => result_translate::copy_translation_text(),
+        WindowAction::CopyTranslation => copy_translation(window),
         WindowAction::SelectAll => {
-            if let (Some(ctx), Some(model)) = (unsafe { ctx_from(window) }, build_unified_model()) {
-                result_select::select_all(ctx, &model);
-                refresh_ocr(window);
+            let selected = match (unsafe { ctx_from(window) }, build_unified_model()) {
+                (Some(ctx), Some(model)) => {
+                    result_select::select_all(ctx, &model);
+                    true
+                }
+                _ => false,
+            };
+            if selected {
+                toast(window, OverlayKey::OcrToastSelectAll.text());
             }
         }
         WindowAction::Pin => toggle_topmost(window),
         WindowAction::TargetLang => toggle_target_language(window),
+        WindowAction::Provider => toggle_provider_menu(window),
         WindowAction::TabOcr => set_tab(window, 0),
         WindowAction::TabTrans => set_tab(window, 1),
-        WindowAction::Cancel => result_translate::cancel_translation(),
+        WindowAction::Cancel => {
+            result_translate::cancel_translation();
+            toast(window, OverlayKey::OcrCancelled.text());
+        }
         WindowAction::Minimize => {
             let _ = unsafe { ShowWindow(window, SW_MINIMIZE) };
         }
@@ -42,6 +71,14 @@ pub(super) fn handle_action(window: HWND, action: WindowAction) {
             let _ = unsafe { DestroyWindow(window) };
         }
     }
+}
+
+/// 显示操作反馈并立即重绘；同一时间只保留最新一条提示。
+fn toast(window: HWND, text: impl Into<String>) {
+    if let Some(ctx) = unsafe { ctx_from(window) } {
+        result_toast::show(window, ctx, text);
+    }
+    refresh_ocr(window);
 }
 
 /// 目标语言下拉：打开 / 收起窗口内自绘列表（与设置页同款）；选中项由
@@ -54,10 +91,26 @@ fn toggle_target_language(window: HWND) {
         result_lang_menu::close_menu(&mut ctx.lang_menu);
     } else {
         ctx.editing = false;
+        result_provider_menu::close_menu(&mut ctx.provider_menu);
         let code = build_unified_model()
             .map(|model| model.target_language_code)
             .unwrap_or_else(|| crate::settings::Config::load().ocr.translation.target_language);
         result_lang_menu::open_menu(&mut ctx.lang_menu, &code);
+    }
+    refresh_ocr(window);
+}
+
+/// 服务类型下拉：打开 / 收起；选中项由 `result_provider_menu::on_mouse_down` 写回配置并重译。
+fn toggle_provider_menu(window: HWND) {
+    let Some(ctx) = (unsafe { ctx_from(window) }) else {
+        return;
+    };
+    if ctx.provider_menu.open {
+        result_provider_menu::close_menu(&mut ctx.provider_menu);
+    } else {
+        ctx.editing = false;
+        result_lang_menu::close_menu(&mut ctx.lang_menu);
+        result_provider_menu::open_menu(&mut ctx.provider_menu);
     }
     refresh_ocr(window);
 }
@@ -78,16 +131,42 @@ fn toggle_topmost(window: HWND) {
         Err(_) => return,
     };
     apply_topmost(window, top);
-    refresh_ocr(window);
+    let key = if top {
+        OverlayKey::OcrToastPinned
+    } else {
+        OverlayKey::OcrToastUnpinned
+    };
+    toast(window, key.text());
 }
 
 fn copy_ocr_text(window: HWND) {
-    let (Some(ctx), Some(model)) = (unsafe { ctx_from(window) }, build_unified_model()) else {
-        return;
+    let copied = match (unsafe { ctx_from(window) }, build_unified_model()) {
+        (Some(ctx), Some(model)) => {
+            result_select::copy_text(ctx, &model).map(|text| crate::output::copy_text_to_clipboard(&text).is_ok())
+        }
+        _ => None,
     };
-    if let Some(text) = result_select::copy_text(ctx, &model) {
-        let _ = crate::output::copy_text_to_clipboard(&text);
-    }
+    let key = match copied {
+        Some(true) => OverlayKey::OcrToastSourceCopied,
+        _ => OverlayKey::OcrToastCopyFailed,
+    };
+    toast(window, key.text());
+}
+
+fn copy_translation(window: HWND) {
+    let selected = match (unsafe { ctx_from(window) }, build_unified_model()) {
+        (Some(ctx), Some(model)) => result_select::copy_translation_selection(ctx, &model),
+        _ => None,
+    };
+    let result = match selected {
+        Some(text) => Some(crate::output::copy_text_to_clipboard(&text).is_ok()),
+        None => result_translate::copy_translation_text(),
+    };
+    let key = match result {
+        Some(true) => OverlayKey::OcrToastTranslationCopied,
+        _ => OverlayKey::OcrToastCopyFailed,
+    };
+    toast(window, key.text());
 }
 
 pub(super) fn refresh_ocr(window: HWND) {
@@ -100,14 +179,29 @@ pub(super) fn refresh_ocr(window: HWND) {
     };
     ctx.scale = scale_for(Some(window));
     result_select::sync_with_model(ctx, &model);
-    let selection = ctx.selection.range();
+    let selection = ctx
+        .selection
+        .range()
+        .filter(|_| ctx.selection_target == SelectTarget::Ocr);
+    let trans_selection = ctx
+        .selection
+        .range()
+        .filter(|_| ctx.selection_target == SelectTarget::Trans);
     let caret = ctx.selection.caret();
     let editing = ctx.editing;
     let active_tab = ctx.active_tab;
-    let lang_menu = result_lang_menu::LangMenuView {
-        open: ctx.lang_menu.open,
-        scroll: ctx.lang_menu.scroll,
-        hover: ctx.lang_menu.hover,
+    let overlay = OverlayView {
+        lang_menu: result_lang_menu::LangMenuView {
+            open: ctx.lang_menu.open,
+            scroll: ctx.lang_menu.scroll,
+            hover: ctx.lang_menu.hover,
+        },
+        provider_menu: ProviderMenuView {
+            open: ctx.provider_menu.open,
+            hover: ctx.provider_menu.hover,
+        },
+        toast: result_toast::current(ctx),
+        trans_selection,
     };
     let scale = ctx.scale;
     let p = palette();
@@ -130,7 +224,7 @@ pub(super) fn refresh_ocr(window: HWND) {
             caret,
             editing,
             active_tab,
-            lang_menu,
+            overlay,
         )
     });
 }

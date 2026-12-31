@@ -8,24 +8,33 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, S
 pub(super) use crate::ocr::result_edit::Selection;
 use crate::ocr::result_edit::{delete_backward, delete_forward, move_caret, replace_range};
 use crate::ocr::result_layout::body_of;
-use crate::ocr::result_unified_model::{OcrBody, UnifiedPaintModel};
-use crate::ocr::window_ui::WindowCtx;
+use crate::ocr::result_trans_select;
+use crate::ocr::result_unified_model::{OcrBody, TransPanelBody, UnifiedPaintModel};
+use crate::ocr::window_ui::{SelectTarget, WindowCtx};
 use crate::render::text::{self as dwrite, FontSpec};
 
 /// 原文版本变化（重新识别 / 新截图）时清空光标与选区；普通输入时保留并同步文本。
 pub(super) fn sync_with_model(ctx: &mut WindowCtx, model: &UnifiedPaintModel) {
     if ctx.edit_epoch != model.edit_epoch {
+        // 重新识别 / 新截图后光标回原文，避免键盘仍落在旧译文选区上。
         ctx.edit_epoch = model.edit_epoch;
         ctx.selection.reset();
+        ctx.selection_target = SelectTarget::Ocr;
         ctx.editing = false;
         ctx.ocr_scroll = 0.0;
     }
-    match &model.ocr_body {
-        OcrBody::Text(text) => ctx.selection.sync_text(text),
-        _ => {
-            ctx.selection.reset();
-            ctx.editing = false;
-        }
+    match ctx.selection_target {
+        SelectTarget::Ocr => match &model.ocr_body {
+            OcrBody::Text(text) => ctx.selection.sync_text(text),
+            _ => {
+                ctx.selection.reset();
+                ctx.editing = false;
+            }
+        },
+        SelectTarget::Trans => match &model.trans_body {
+            TransPanelBody::Done(text) => ctx.selection.sync_text(text),
+            _ => ctx.selection.reset(),
+        },
     }
 }
 
@@ -36,52 +45,96 @@ fn current_text(model: &UnifiedPaintModel) -> Option<&str> {
     }
 }
 
-fn hit(ctx: &WindowCtx, text: &str, x: i32, y: i32, require_inside: bool) -> Option<usize> {
-    let body = body_of(ctx.ocr_card, ctx.scale);
-    if body.w <= 0 || body.h <= 0 {
+fn hit_text(
+    ctx: &WindowCtx,
+    text: &str,
+    area: crate::overlay::geometry::SelRect,
+    scroll: f32,
+    x: i32,
+    y: i32,
+    require_inside: bool,
+) -> Option<usize> {
+    if area.w <= 0 || area.h <= 0 {
         return None;
     }
-    if require_inside && !(x >= body.x && x < body.x + body.w && y >= body.y && y < body.y + body.h) {
+    if require_inside && !(x >= area.x && x < area.x + area.w && y >= area.y && y < area.y + area.h) {
         return None;
     }
     let pad = 4.0 * ctx.scale;
-    let wrap = (body.w as f32 - pad * 2.0).max(1.0);
+    let wrap = (area.w as f32 - pad * 2.0).max(1.0);
     let size = crate::ocr::result_window_font_sizes().body * ctx.scale;
     Some(dwrite::hit_test_char(
         text,
         &FontSpec::new(size),
         Some(wrap),
-        x as f32 - (body.x as f32 + pad),
-        y as f32 - (body.y as f32 + pad - ctx.ocr_scroll),
+        x as f32 - (area.x as f32 + pad),
+        y as f32 - (area.y as f32 + pad - scroll),
     ))
 }
 
-pub(super) fn mouse_down(window: HWND, ctx: &mut WindowCtx, model: &UnifiedPaintModel, lparam: LPARAM) -> bool {
-    let Some(text) = current_text(model) else {
-        return false;
-    };
-    let (x, y) = cursor_pos(lparam);
-    let Some(index) = hit(ctx, text, x, y, true) else {
-        return false;
-    };
-    ctx.selection.begin(index);
-    ctx.editing = true;
-    unsafe {
-        let _ = SetFocus(Some(window));
-        let _ = SetCapture(window);
+fn hit_source(ctx: &WindowCtx, text: &str, x: i32, y: i32, require_inside: bool) -> Option<usize> {
+    hit_text(
+        ctx,
+        text,
+        body_of(ctx.ocr_card, ctx.scale),
+        ctx.ocr_scroll,
+        x,
+        y,
+        require_inside,
+    )
+}
+
+fn active_hit(ctx: &WindowCtx, model: &UnifiedPaintModel, x: i32, y: i32, require_inside: bool) -> Option<usize> {
+    if ctx.selection_target == SelectTarget::Trans {
+        result_trans_select::current_text(model)
+            .and_then(|text| result_trans_select::hit(ctx, text, x, y, require_inside))
+    } else {
+        current_text(model).and_then(|text| hit_source(ctx, text, x, y, require_inside))
     }
-    true
+}
+
+pub(super) fn mouse_down(window: HWND, ctx: &mut WindowCtx, model: &UnifiedPaintModel, lparam: LPARAM) -> bool {
+    let (x, y) = cursor_pos(lparam);
+    if let Some(text) = current_text(model)
+        && let Some(index) = hit_source(ctx, text, x, y, true)
+    {
+        if ctx.selection_target != SelectTarget::Ocr {
+            ctx.selection.reset();
+        }
+        ctx.selection_target = SelectTarget::Ocr;
+        ctx.selection.begin(index);
+        ctx.editing = true;
+        unsafe {
+            let _ = SetFocus(Some(window));
+            let _ = SetCapture(window);
+        }
+        return true;
+    }
+    if let Some(text) = result_trans_select::current_text(model)
+        && let Some(index) = result_trans_select::hit(ctx, text, x, y, true)
+    {
+        if ctx.selection_target != SelectTarget::Trans {
+            ctx.selection.reset();
+        }
+        ctx.selection_target = SelectTarget::Trans;
+        ctx.editing = false;
+        ctx.selection.begin(index);
+        unsafe {
+            let _ = SetFocus(Some(window));
+            let _ = SetCapture(window);
+        }
+        return true;
+    }
+    false
 }
 
 pub(super) fn mouse_move(ctx: &mut WindowCtx, model: &UnifiedPaintModel, lparam: LPARAM) -> bool {
     if !ctx.selection.is_dragging() {
         return false;
     }
-    if let Some(text) = current_text(model) {
-        let (x, y) = cursor_pos(lparam);
-        if let Some(index) = hit(ctx, text, x, y, false) {
-            ctx.selection.drag_to(index);
-        }
+    let (x, y) = cursor_pos(lparam);
+    if let Some(index) = active_hit(ctx, model, x, y, false) {
+        ctx.selection.drag_to(index);
     }
     true
 }
@@ -90,11 +143,9 @@ pub(super) fn mouse_up(ctx: &mut WindowCtx, model: &UnifiedPaintModel, lparam: L
     if !ctx.selection.is_dragging() {
         return false;
     }
-    if let Some(text) = current_text(model) {
-        let (x, y) = cursor_pos(lparam);
-        if let Some(index) = hit(ctx, text, x, y, false) {
-            ctx.selection.drag_to(index);
-        }
+    let (x, y) = cursor_pos(lparam);
+    if let Some(index) = active_hit(ctx, model, x, y, false) {
+        ctx.selection.drag_to(index);
     }
     ctx.selection.finish();
     unsafe {
@@ -105,6 +156,10 @@ pub(super) fn mouse_up(ctx: &mut WindowCtx, model: &UnifiedPaintModel, lparam: L
 
 pub(super) fn select_all(ctx: &mut WindowCtx, model: &UnifiedPaintModel) {
     if let Some(text) = current_text(model) {
+        if ctx.selection_target != SelectTarget::Ocr {
+            ctx.selection.reset();
+        }
+        ctx.selection_target = SelectTarget::Ocr;
         ctx.selection.select_all(text.chars().count());
         ctx.editing = true;
     }
@@ -112,18 +167,31 @@ pub(super) fn select_all(ctx: &mut WindowCtx, model: &UnifiedPaintModel) {
 
 pub(super) fn copy_text(ctx: &WindowCtx, model: &UnifiedPaintModel) -> Option<String> {
     let text = current_text(model)?;
-    Some(ctx.selection.selected_text(text).unwrap_or_else(|| text.to_string()))
+    let selected = (ctx.selection_target == SelectTarget::Ocr)
+        .then(|| ctx.selection.selected_text(text))
+        .flatten();
+    Some(selected.unwrap_or_else(|| text.to_string()))
+}
+
+pub(super) fn copy_translation_selection(ctx: &WindowCtx, model: &UnifiedPaintModel) -> Option<String> {
+    if ctx.selection_target != SelectTarget::Trans {
+        return None;
+    }
+    result_trans_select::copy_selection(ctx, model)
 }
 
 /// 键盘：导航、删除与 Ctrl 组合键；字符输入走 `char_input`（WM_CHAR）。
 pub(super) fn key_down(ctx: &mut WindowCtx, model: &UnifiedPaintModel, vk: u32) -> bool {
+    let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
+    if ctx.selection_target == SelectTarget::Trans {
+        return result_trans_select::key_down(ctx, model, vk, ctrl);
+    }
     let Some(text) = current_text(model) else {
         return false;
     };
     if !ctx.editing {
         return false;
     }
-    let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
     let shift = unsafe { GetKeyState(windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT.0 as i32) } < 0;
     let len = text.chars().count();
     if ctrl {
@@ -233,6 +301,7 @@ mod tests {
             target_language: "简体中文".into(),
             target_language_code: "zh-CN".into(),
             provider: "Google GTX".into(),
+            provider_kind: crate::settings::ProviderKind::GoogleGtx,
             edit_epoch: 0,
         }
     }
@@ -276,6 +345,66 @@ mod tests {
         if let Ok(mut state) = shared().lock() {
             state.edited = previous;
         }
+    }
+
+    fn setup_cards(ctx: &mut WindowCtx) {
+        use crate::ocr::result_layout::cards;
+        let layout = cards(760, 620, 1.0);
+        ctx.ocr_card = layout.ocr;
+        ctx.trans_card = layout.trans;
+    }
+
+    #[test]
+    fn translation_selection_copies_only_selected_part() {
+        let mut ctx = WindowCtx::new();
+        setup_cards(&mut ctx);
+        let mut m = model("Source Text");
+        m.trans_body = TransPanelBody::Done("这是译文内容".into());
+        ctx.selection_target = SelectTarget::Trans;
+        ctx.selection.sync_text("这是译文内容");
+        ctx.selection.begin(2);
+        ctx.selection.drag_to(4);
+        ctx.selection.finish();
+        assert_eq!(copy_translation_selection(&ctx, &m).as_deref(), Some("译文"));
+        // 原文复制按钮不受译文选区影响，仍复制完整原文。
+        assert_eq!(copy_text(&ctx, &m).as_deref(), Some("Source Text"));
+    }
+
+    #[test]
+    fn translation_body_hit_and_select_all_target_trans() {
+        let mut ctx = WindowCtx::new();
+        setup_cards(&mut ctx);
+        let mut m = model("Source");
+        m.trans_body = TransPanelBody::Done("Hello translation".into());
+        ctx.selection_target = SelectTarget::Trans;
+        let body = body_of(ctx.trans_card, ctx.scale);
+        assert!(result_trans_select::hit(&ctx, "Hello translation", body.x + 8, body.y + 8, true).is_some());
+        assert!(result_trans_select::key_down(&mut ctx, &m, 0x41, true));
+        assert_eq!(
+            ctx.selection.selected_text("Hello translation").as_deref(),
+            Some("Hello translation")
+        );
+    }
+
+    #[test]
+    fn switching_between_source_and_translation_clears_previous_selection() {
+        let mut ctx = WindowCtx::new();
+        setup_cards(&mut ctx);
+        let mut m = model("Source Text");
+        m.trans_body = TransPanelBody::Done("Hello translation".into());
+        let ocr = body_of(ctx.ocr_card, ctx.scale);
+        let trans = body_of(ctx.trans_card, ctx.scale);
+        let window = HWND(std::ptr::null_mut());
+        let at = |x: i32, y: i32| LPARAM((((y as u32) << 16) | (x as u32 & 0xFFFF)) as isize);
+        assert!(mouse_down(window, &mut ctx, &m, at(ocr.x + 8, ocr.y + 8)));
+        assert_eq!(ctx.selection_target, SelectTarget::Ocr);
+        ctx.selection.drag_to(6);
+        ctx.selection.finish();
+        assert!(ctx.selection.range().is_some());
+        assert!(mouse_down(window, &mut ctx, &m, at(trans.x + 8, trans.y + 8)));
+        assert_eq!(ctx.selection_target, SelectTarget::Trans);
+        assert_eq!(ctx.selection.range(), None);
+        assert!(!ctx.editing);
     }
 
     #[test]

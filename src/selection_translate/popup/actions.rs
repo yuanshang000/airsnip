@@ -5,7 +5,7 @@
 use std::time::Instant;
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, SetTimer};
 
 use crate::overlay::geometry::SelRect;
 use crate::settings::Config;
@@ -68,10 +68,23 @@ fn open_settings() {
     }
 }
 
-fn set_copied(action: Action) {
-    with_state(|st| {
+/// 记录复制成功并启动提示定时器；到期由弹窗 `WM_TIMER` 清除并重绘。
+pub(super) fn set_copied(action: Action) {
+    let hwnd = with_state(|st| {
         st.copied = Some((action, Instant::now()));
-    });
+        st.hwnd
+    })
+    .unwrap_or(0);
+    if hwnd != 0 {
+        unsafe {
+            let _ = SetTimer(
+                Some(HWND(hwnd as *mut core::ffi::c_void)),
+                super::TIMER_COPIED,
+                super::COPIED_HINT_MS,
+                None,
+            );
+        }
+    }
 }
 
 /// 弹窗内按钮点击。
@@ -113,16 +126,18 @@ pub(super) fn perform(action: Action) {
         }
         Action::CopySource => {
             let text = with_state(|st| st.source.clone());
-            if let Some(t) = text {
-                let _ = crate::output::copy_text_to_clipboard(&t);
+            if let Some(t) = text
+                && crate::output::copy_text_to_clipboard(&t).is_ok()
+            {
                 set_copied(Action::CopySource);
                 refresh();
             }
         }
         Action::CopyTrans => {
             let text = with_state(|st| st.done_text().map(str::to_string));
-            if let Some(Some(t)) = text {
-                let _ = crate::output::copy_text_to_clipboard(&t);
+            if let Some(Some(t)) = text
+                && crate::output::copy_text_to_clipboard(&t).is_ok()
+            {
                 set_copied(Action::CopyTrans);
                 refresh();
             }

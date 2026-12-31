@@ -72,7 +72,7 @@ pub const KEY_ROWS: [KeyRowSpec; 24] = [
             cfg.hotkey.speech_modifiers = mods;
         },
     ),
-    // 语音翻译（默认 Alt+Shift）：与语音输入同样切换式，停止后翻译并显示结果窗。
+    // 语音翻译（默认右 Alt+右 Shift，显示带左右区分）：与语音输入同样切换式，停止后翻译并显示结果窗。
     KeyRowSpec::hotkey(
         RowId::HotkeySpeechTranslate,
         K::KeySpeechTranslate,

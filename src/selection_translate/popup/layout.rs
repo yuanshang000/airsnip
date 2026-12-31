@@ -31,6 +31,7 @@ pub(super) const BODY_FONT_DIP: f32 = 14.0;
 pub(super) const CAPTION_FONT_DIP: f32 = 13.0;
 pub(super) const HEADER_FONT_DIP: f32 = 14.0;
 pub(super) const DETAIL_FONT_DIP: f32 = 13.0;
+pub(super) const FOOTER_FONT_DIP: f32 = 15.0;
 pub(super) const MAX_HEIGHT_RATIO: f32 = 0.60;
 
 #[derive(Debug, Clone)]

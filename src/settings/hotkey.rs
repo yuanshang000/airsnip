@@ -383,9 +383,9 @@ mod modifier_tests {
         assert!(!is_modifier_key(0x77));
     }
 
-    /// 语音翻译默认右 Alt + 右 Shift（左侧 Alt+Shift 留给输入法），显示名不区分左右。
+    /// 语音翻译默认右 Alt + 右 Shift（左侧 Alt+Shift 留给输入法），显示名必须写清左右。
     #[test]
-    fn speech_translate_defaults_to_alt_shift_chord() {
+    fn speech_translate_defaults_to_right_alt_right_shift_chord() {
         let h = HotkeyConfig::default();
         assert_eq!(h.speech_key, 0xA5, "语音输入默认右 Alt");
         assert_eq!(h.speech_modifiers, 0);
@@ -393,13 +393,14 @@ mod modifier_tests {
         assert_eq!(h.speech_translate_modifiers, MOD_RSHIFT_BIT);
         assert_eq!(
             key_name(h.speech_translate_key, h.speech_translate_modifiers),
-            "Alt+Shift"
+            "右 Alt+右 Shift"
         );
-        assert_eq!(modifier_chord_name(0xA0, MOD_ALT_BIT), "Alt+Shift");
+        assert_eq!(modifier_chord_name(0xA0, MOD_ALT_BIT), "Alt+左 Shift");
         assert_eq!(
-            modifier_chord_name(0xA4, MOD_CTRL_BIT | MOD_SHIFT_BIT),
-            "Ctrl+Alt+Shift"
+            modifier_chord_name(0xA4, MOD_LCTRL_BIT | MOD_LSHIFT_BIT),
+            "左 Ctrl+左 Alt+左 Shift"
         );
+        assert_eq!(modifier_chord_name(0xA1, MOD_RALT_BIT), "右 Alt+右 Shift");
         assert_eq!(modifier_side_bit(0xA5), MOD_RALT_BIT);
         assert_eq!(modifier_side_bit(0xA1), MOD_RSHIFT_BIT);
         assert_eq!(modifier_side_bit(0xA4), MOD_LALT_BIT);

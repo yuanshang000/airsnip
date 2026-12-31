@@ -199,6 +199,19 @@ keys!(
         OcrEdited,
         OcrTranslateHint,
         OcrResultWindowTitle,
+        /// 结果窗口按钮点击反馈提示。
+        OcrToastSourceCopied,
+        OcrToastTranslationCopied,
+        OcrToastCopyFailed,
+        OcrToastSelectAll,
+        OcrToastRecognizing,
+        OcrToastPinned,
+        OcrToastUnpinned,
+        OcrToastSettingsOpened,
+        /// `{lang}`
+        OcrToastTargetLanguage,
+        /// `{name}`
+        OcrToastProvider,
         /// 翻译窗口语言标签（常见语言本地化显示，未知代码原样展示）。
         OcrLangAuto,
         OcrLangZhHans,

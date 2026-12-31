@@ -103,7 +103,7 @@ keys!(
         KeyOcr,
         /// 语音输入热键（按一下开始 / 再按停止，支持单按修饰键，ADR 0072）。
         KeySpeech,
-        /// 语音翻译热键（按一下开始识别、再按停止后翻译并显示结果；默认 Alt+Shift）。
+        /// 语音翻译热键（按一下开始识别、再按停止后翻译并显示结果；默认右 Alt+右 Shift）。
         KeySpeechTranslate,
         KeyResetAll,
         /// 快捷键页底部只读行标签「提示」。

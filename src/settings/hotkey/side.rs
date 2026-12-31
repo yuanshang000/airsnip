@@ -42,19 +42,42 @@ pub fn modifier_bit(vk: u32) -> u32 {
     }
 }
 
-/// 纯修饰键组合的显示名：不区分左右（如 `Alt+Shift`），顺序 Ctrl → Alt → Shift → Win。
+/// 纯修饰键组合的显示名：区分左右（如 `右 Alt+右 Shift`，英文 `Right Alt+Right Shift`）；
+/// 仅当配置使用通用修饰位（旧配置）时左右未知，退回 `Alt` / `Shift` 等通用名。
+/// 顺序固定 Ctrl → Alt → Shift → Win。
 pub(super) fn modifier_chord_name(vk: u32, mods: u32) -> String {
+    use crate::i18n::SettingsKey as K;
+
     let bits = mods | modifier_bit(vk);
-    let side = mods;
-    let ctrl = bits & MOD_CTRL_BIT != 0 || side & (MOD_LCTRL_BIT | MOD_RCTRL_BIT) != 0;
-    let alt = bits & MOD_ALT_BIT != 0 || side & (MOD_LALT_BIT | MOD_RALT_BIT) != 0;
-    let shift = bits & MOD_SHIFT_BIT != 0 || side & (MOD_LSHIFT_BIT | MOD_RSHIFT_BIT) != 0;
-    let win = bits & MOD_WIN_BIT != 0 || side & (MOD_LWIN_BIT | MOD_RWIN_BIT) != 0;
-    let names = [(ctrl, "Ctrl"), (alt, "Alt"), (shift, "Shift"), (win, "Win")];
-    names
-        .iter()
-        .filter(|(on, _)| *on)
-        .map(|(_, name)| *name)
-        .collect::<Vec<_>>()
-        .join("+")
+    let sides = mods | modifier_side_bit(vk);
+    let ctrl = bits & MOD_CTRL_BIT != 0 || sides & (MOD_LCTRL_BIT | MOD_RCTRL_BIT) != 0;
+    let alt = bits & MOD_ALT_BIT != 0 || sides & (MOD_LALT_BIT | MOD_RALT_BIT) != 0;
+    let shift = bits & MOD_SHIFT_BIT != 0 || sides & (MOD_LSHIFT_BIT | MOD_RSHIFT_BIT) != 0;
+    let win = bits & MOD_WIN_BIT != 0 || sides & (MOD_LWIN_BIT | MOD_RWIN_BIT) != 0;
+
+    let label = |on: bool, left_bit: u32, right_bit: u32, left: K, right: K, plain: &str| -> Option<String> {
+        if !on {
+            return None;
+        }
+        let name = match (sides & left_bit != 0, sides & right_bit != 0) {
+            (true, false) => left.text(),
+            (false, true) => right.text(),
+            _ => plain,
+        };
+        Some(name.to_string())
+    };
+    let parts = [
+        label(ctrl, MOD_LCTRL_BIT, MOD_RCTRL_BIT, K::KeyLCtrl, K::KeyRCtrl, "Ctrl"),
+        label(alt, MOD_LALT_BIT, MOD_RALT_BIT, K::KeyLAlt, K::KeyRAlt, "Alt"),
+        label(
+            shift,
+            MOD_LSHIFT_BIT,
+            MOD_RSHIFT_BIT,
+            K::KeyLShift,
+            K::KeyRShift,
+            "Shift",
+        ),
+        label(win, MOD_LWIN_BIT, MOD_RWIN_BIT, K::KeyLWin, K::KeyRWin, "Win"),
+    ];
+    parts.into_iter().flatten().collect::<Vec<_>>().join("+")
 }

@@ -4,6 +4,7 @@
 
 use tiny_skia::Pixmap;
 
+use crate::i18n::ExtraSettingsKey as EK;
 use crate::overlay::geometry::SelRect;
 use crate::overlay::shape::rounded_rect;
 use crate::render::text::{self as dwrite, FontSpec};
@@ -211,6 +212,41 @@ pub(super) fn paint(pixmap: &mut Pixmap, view: &PopupView, ly: &LayoutOut) {
     );
 
     render_content::paint_content(pixmap, view, ly);
+
+    // ── 复制成功提示：底部左侧「已复制」胶囊，定时器到期清除 ──
+    if view.copied.is_some()
+        && let Some((_, footer)) = ly.fixed_buttons.iter().find(|(a, _)| *a == Action::Settings)
+    {
+        let label = EK::SelPopupCopied.text();
+        let size = layout::FOOTER_FONT_DIP * s;
+        let spec = FontSpec {
+            bold: true,
+            ..FontSpec::new(size)
+        };
+        let (tw, th) = dwrite::measure(label, &spec);
+        let pad_x = (10.0 * s).round().max(4.0);
+        let pill_h = (22.0 * s).round().max(14.0) as i32;
+        let pill_w = (tw + pad_x * 2.0).ceil() as i32;
+        let pill = SelRect {
+            x: inner_x,
+            y: footer.y + (footer.h - pill_h) / 2,
+            w: pill_w,
+            h: pill_h,
+        };
+        let rgb = view.dot_rgb;
+        let alpha = if is_dark(p) { 56 } else { 30 };
+        rounded_rect(pixmap, pill, pill_h as f32 / 2.0, [rgb[0], rgb[1], rgb[2], alpha], None);
+        draw_text(
+            pixmap,
+            pill.x as f32 + pad_x,
+            pill.y as f32 + (pill_h as f32 - th) / 2.0,
+            label,
+            size,
+            true,
+            p.text,
+            None,
+        );
+    }
 
     let vp = ly.viewport;
     // 滚动条（仅在内容超过最大高度时出现）

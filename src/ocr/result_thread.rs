@@ -10,10 +10,11 @@ use windows::core::{PCWSTR, w};
 use crate::i18n::OverlayKey;
 use crate::ocr::result_actions::refresh_ocr;
 use crate::ocr::result_frame::{present_result_window, window_style};
-use crate::ocr::result_render::window_size;
+use crate::ocr::result_layout::window_size;
 use crate::ocr::result_state::{encode, shared};
 use crate::ocr::result_window::{outer_geometry, reset_ocr_starting};
-use crate::ocr::result_window_ui::{ocr_wndproc, scale_for};
+use crate::ocr::result_window_ctx::scale_for;
+use crate::ocr::result_window_ui::ocr_wndproc;
 use crate::ocr::window_ui::{WindowCtx, enable_dark_titlebar, palette};
 
 const OCR_CLASS: PCWSTR = w!("airsnip.ocr-result");
