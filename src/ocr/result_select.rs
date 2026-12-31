@@ -231,6 +231,7 @@ mod tests {
             trans_body: crate::ocr::result_unified_model::TransPanelBody::Idle,
             cancel_translation: false,
             target_language: "简体中文".into(),
+            target_language_code: "zh-CN".into(),
             provider: "Google GTX".into(),
             edit_epoch: 0,
         }

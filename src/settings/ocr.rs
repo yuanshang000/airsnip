@@ -240,7 +240,7 @@ impl Default for TranslationSettings {
             base_url: String::new(),
             model: String::new(),
             source_language: "auto".into(),
-            target_language: "zh-Hans".into(),
+            target_language: crate::translate::languages::DEFAULT_TARGET.into(),
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             headers: Vec::new(),
             request_template: String::new(),

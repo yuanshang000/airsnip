@@ -101,7 +101,6 @@ pub(super) fn text_of(panel: &Panel, row: RowId) -> String {
         RowId::TransBaseUrl => panel.config.ocr.translation.base_url.clone(),
         RowId::TransModel => panel.config.ocr.translation.model.clone(),
         RowId::TransSourceLang => panel.config.ocr.translation.source_language.clone(),
-        RowId::TransTargetLang => panel.config.ocr.translation.target_language.clone(),
         RowId::TransTimeout => panel.config.ocr.translation.timeout_secs.to_string(),
         RowId::TransApiKey => {
             if panel.has_api_key {
@@ -162,13 +161,6 @@ fn write_back(panel: &mut Panel, row: RowId, text: String) {
             let next = text.trim().to_string();
             if panel.config.ocr.translation.source_language != next {
                 panel.config.ocr.translation.source_language = next;
-                panel.config_dirty = true;
-            }
-        }
-        RowId::TransTargetLang => {
-            let next = text.trim().to_string();
-            if panel.config.ocr.translation.target_language != next {
-                panel.config.ocr.translation.target_language = next;
                 panel.config_dirty = true;
             }
         }

@@ -10,6 +10,7 @@ pub(in crate::i18n) fn speech(k: SpeechKey) -> &'static str {
         SettingsAutoSubmit => "自動で入力する",
         SettingsPreview => "リアルタイム表示",
         SettingsFloating => "結果をポップアップ",
+        SettingsTranslateLang => "音声翻訳の対象言語",
         SettingsMode => "音声入力モード",
         SettingsModeToggle => "押して開始 / もう一度押して停止",
         SettingsLanguage => "認識言語",
@@ -19,11 +20,13 @@ pub(in crate::i18n) fn speech(k: SpeechKey) -> &'static str {
         HotkeySpeech => "音声入力",
         ConsentTitle => "音声入力を有効にする",
         ConsentBody => {
-            "音声入力はオンライン音声認識サービスを利用します。\n\n• インターネット接続が必要で、音声は第三者のオンライン認識サービスに送信されます（オフライン認識ではありません）\n• マイクはショートカットを押して認識を開始している間だけ使用し、もう一度押すと停止します\n• AirSnip にマイクの使用許可が必要です\n• 設定からいつでも無効にできます\n\n有効にしますか？"
+            "音声入力はオンライン音声認識サービスを利用します。\n\n• インターネット接続が必要で、音声は第三者のオンライン認識サービスに送信されます（オフライン認識ではありません）\n• マイクはショートカットを押して認識を開始している間だけ使用し、もう一度押すと停止します\n• 音声翻訳を使用すると、認識されたテキストは設定済みのオンライン翻訳サービスに送信されます\n• AirSnip にマイクの使用許可が必要です\n• 設定からいつでも無効にできます\n\n有効にしますか？"
         }
         Starting => "音声認識を起動しています…",
         Listening => "聞き取り中… もう一度押すと終了します",
         Processing => "認識を完了しています…",
+        Translating => "翻訳中…",
+        TranslateFailed => "翻訳に失敗しました。ネットワークまたは翻訳設定を確認してください。",
         Done => "入力しました",
         NoSpeech => "音声を検出できませんでした",
         NotReady => "音声サービスを初期化中です。しばらくお待ちください…",

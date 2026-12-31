@@ -210,7 +210,7 @@ provider = "custom_rest"
     assert_eq!(cfg.ocr.translation.provider, ProviderKind::CustomRest);
     assert_eq!(cfg.ocr.translation.timeout_secs, 30);
     assert_eq!(cfg.ocr.translation.source_language, "auto");
-    assert_eq!(cfg.ocr.translation.target_language, "zh-Hans");
+    assert_eq!(cfg.ocr.translation.target_language, "zh-CN");
     assert!(cfg.ocr.translation.headers.is_empty());
     assert_eq!(cfg.ocr.translation.request_template, "");
     assert_eq!(cfg.ocr.translation.response_pointer, "");

@@ -24,9 +24,9 @@ Phase 0 已验证 Windows 上 WebView2 + Web Speech API（`webkitSpeechRecogniti
    额外增加宿主→页面 `START / STOP` 与页面→宿主内部事件 `STARTED`（用于 `Starting → Listening`）。
    严格校验类型、Session ID、序号单调、文本长度（1..=10000）与方向；未知类型、重复、过期消息拒绝。
    预览 INTERIM 只进浮窗；FINAL 按序号累积，会话结束时只提交一次。
-5. **快捷键（切换式，支持单键）**：默认 `Ctrl+Shift+F8`，可在快捷键页修改；v1 为切换式模式
-   （按一下开始、再按一下停止，`mode = "toggle"`；旧配置 `hold_to_talk` 迁移为 `toggle`），
-   并允许把单个纯修饰键（如右 `Alt`，`VK_RMENU = 0xA5`，`speech_modifiers = 0`）设为热键。
+5. **快捷键（切换式，支持单键）**：默认右 `Alt`（`VK_RMENU = 0xA5`，`speech_modifiers = 0`），可在快捷键页修改；
+   v1 为切换式模式（按一下开始、再按一下停止，`mode = "toggle"`；旧配置 `hold_to_talk` 迁移为 `toggle`，
+   旧默认 `Ctrl+Shift+F8` 迁移为右 `Alt`），并允许把单个纯修饰键（如右 `Alt`）或组合键设为热键。
    - **非纯修饰键**：沿用主程序 `RegisterHotKey` 占位与既有冲突检测/提示；`WM_HOTKEY` 按下沿触发切换。
    - **纯修饰键**：`RegisterHotKey` 无法表示「单按修饰键」；改为语音线程安装 `WH_KEYBOARD_LL`
      低级键盘钩子，只观察目标键的**按下沿**触发切换（用原子标志忽略自动重复，不吞键、不改输入），

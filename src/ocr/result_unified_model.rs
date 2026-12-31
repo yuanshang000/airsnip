@@ -36,6 +36,8 @@ pub(super) struct UnifiedPaintModel {
     pub trans_body: TransPanelBody,
     pub cancel_translation: bool,
     pub target_language: String,
+    /// 目标语言原始代码（下拉选中项与语言表匹配用）。
+    pub target_language_code: String,
     pub provider: String,
     pub edit_epoch: u64,
 }
@@ -70,7 +72,8 @@ pub(super) fn build_unified_model() -> Option<UnifiedPaintModel> {
         ),
     };
     let source_present = state.current_source().is_some();
-    let cfg = Config::load().ocr.translation;
+    let full = Config::load();
+    let cfg = full.ocr.translation;
     let snapshot = state.translation.snapshot();
     let provider_kind = snapshot.map(|s| s.settings.provider).unwrap_or(cfg.provider);
     let target_language = snapshot
@@ -103,6 +106,7 @@ pub(super) fn build_unified_model() -> Option<UnifiedPaintModel> {
         trans_body,
         cancel_translation,
         target_language: language_label(&target_language),
+        target_language_code: target_language,
         provider: provider_label(provider_kind).to_string(),
         edit_epoch: state.edit_epoch,
     })
@@ -148,20 +152,12 @@ fn provider_label(provider: ProviderKind) -> &'static str {
 }
 
 fn language_label(code: &str) -> String {
-    let key = match code.trim().to_ascii_lowercase().as_str() {
-        "" | "auto" | "auto-detect" => OverlayKey::OcrLangAuto,
-        "zh-hans" | "zh-cn" | "zh_cn" | "zh" => OverlayKey::OcrLangZhHans,
-        "zh-hant" | "zh-tw" | "zh_tw" => OverlayKey::OcrLangZhHant,
-        "en" | "en-us" | "en-gb" => OverlayKey::OcrLangEn,
-        "ja" | "ja-jp" => OverlayKey::OcrLangJa,
-        "ko" | "ko-kr" => OverlayKey::OcrLangKo,
-        "fr" | "fr-fr" => OverlayKey::OcrLangFr,
-        "de" | "de-de" => OverlayKey::OcrLangDe,
-        "es" | "es-es" => OverlayKey::OcrLangEs,
-        "ru" | "ru-ru" => OverlayKey::OcrLangRu,
-        _ => return code.trim().to_string(),
-    };
-    key.text().to_string()
+    let trimmed = code.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") || trimmed.eq_ignore_ascii_case("auto-detect") {
+        return OverlayKey::OcrLangAuto.text().to_string();
+    }
+    // 语言表内的代码按当前界面语言显示本地化名称（与设置页下拉一致）；未知代码原样显示
+    crate::translate::languages::display_name(trimmed)
 }
 
 fn field_reason(field: &FieldError) -> String {

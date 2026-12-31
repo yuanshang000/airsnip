@@ -48,7 +48,6 @@ pub(super) fn on_click(panel: &mut Panel, id: RowId) -> bool {
         RowId::TransBaseUrl
         | RowId::TransModel
         | RowId::TransSourceLang
-        | RowId::TransTargetLang
         | RowId::TransTimeout
         | RowId::TransApiKey
         | RowId::TransTemplate

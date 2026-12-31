@@ -10,12 +10,15 @@ use serde_json::Value;
 
 use crate::settings::{ProviderKind, TranslationSettings};
 
+mod google;
+
+use google::translate_google;
+
 use super::{
     FieldError, HttpMethod, HttpRequest, HttpTransport, RenderedRequest, TranslateError, TranslationRequest,
     TranslationToken, send_request,
 };
 
-const GOOGLE_URL: &str = "https://translate.googleapis.com/translate_a/single";
 const BING_PAGE_URL: &str = "https://www.bing.com/translator";
 const BING_TRANSLATE_URL: &str = "https://www.bing.com/ttranslatev3?isVertical=1";
 const BING_FALLBACK_IID: &str = "translator.5023";
@@ -35,49 +38,6 @@ pub(super) fn translate_builtin(
         ProviderKind::BingWeb => translate_bing(settings, request, transport, cancel),
         _ => Err(TranslateError::Config(FieldError::BaseUrlNotHttps)),
     }
-}
-
-fn translate_google(
-    settings: &TranslationSettings,
-    request: &TranslationRequest,
-    transport: &dyn HttpTransport,
-    cancel: &TranslationToken,
-) -> Result<String, TranslateError> {
-    let rendered = build_google_request(request);
-    let http_request = into_http_request(rendered, settings);
-    let response = send_request(transport, &http_request, cancel)?;
-    parse_google_response(&response.body)
-}
-
-fn build_google_request(request: &TranslationRequest) -> RenderedRequest {
-    let source = request.source_language.as_deref().unwrap_or("auto");
-    let url = format!(
-        "{GOOGLE_URL}?client=gtx&sl={}&tl={}&dt=t&q={}",
-        percent_encode(&google_language(source)),
-        percent_encode(&google_language(&request.target_language)),
-        percent_encode(&request.text),
-    );
-    RenderedRequest {
-        method: HttpMethod::Get,
-        url,
-        headers: Vec::new(),
-        body: Vec::new(),
-    }
-}
-
-fn parse_google_response(body: &[u8]) -> Result<String, TranslateError> {
-    let value = parse_json(body)?;
-    let segments = value
-        .get(0)
-        .and_then(Value::as_array)
-        .ok_or(TranslateError::MissingTranslation)?;
-    let mut text = String::new();
-    for segment in segments {
-        if let Some(part) = segment.get(0).and_then(Value::as_str) {
-            text.push_str(part);
-        }
-    }
-    finish_text(text)
 }
 
 fn translate_bing(
@@ -236,7 +196,7 @@ fn parse_bing_response(body: &[u8]) -> Result<String, TranslateError> {
     finish_text(text)
 }
 
-fn parse_json(body: &[u8]) -> Result<Value, TranslateError> {
+pub(super) fn parse_json(body: &[u8]) -> Result<Value, TranslateError> {
     if body.len() > 1024 * 1024 {
         return Err(TranslateError::ResponseTooLarge);
     }
@@ -244,30 +204,20 @@ fn parse_json(body: &[u8]) -> Result<Value, TranslateError> {
     serde_json::from_str(text).map_err(|_| TranslateError::InvalidJson)
 }
 
-fn finish_text(text: String) -> Result<String, TranslateError> {
+pub(super) fn finish_text(text: String) -> Result<String, TranslateError> {
     let trimmed = text.trim();
     (!trimmed.is_empty())
         .then(|| trimmed.to_string())
         .ok_or(TranslateError::EmptyTranslation)
 }
 
-fn into_http_request(rendered: RenderedRequest, settings: &TranslationSettings) -> HttpRequest {
+pub(super) fn into_http_request(rendered: RenderedRequest, settings: &TranslationSettings) -> HttpRequest {
     HttpRequest {
         method: rendered.method,
         url: rendered.url,
         headers: rendered.headers,
         body: rendered.body,
         timeout: Duration::from_secs(settings.timeout_secs as u64),
-    }
-}
-
-fn google_language(code: &str) -> String {
-    let trimmed = code.trim();
-    match trimmed.to_ascii_lowercase().as_str() {
-        "zh" | "zh-hans" | "zh-cn" | "zh_cn" => "zh-CN".into(),
-        "zh-hant" | "zh-tw" | "zh_tw" => "zh-TW".into(),
-        "auto" | "" => "auto".into(),
-        _ => trimmed.to_string(),
     }
 }
 
@@ -281,7 +231,7 @@ fn bing_language(code: &str) -> String {
     }
 }
 
-fn percent_encode(value: &str) -> String {
+pub(super) fn percent_encode(value: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(value.len() * 3);
     for byte in value.bytes() {
@@ -359,22 +309,17 @@ mod tests {
     }
 
     #[test]
-    fn google_request_uses_gtx_get_and_maps_language_codes() {
-        let rendered = build_google_request(&TranslationRequest {
+    fn google_request_uses_clients5_get_and_maps_language_codes() {
+        let rendered = super::google::build_google_request(&TranslationRequest {
             text: "Hello \"world\"\n第二行".into(),
             source_language: Some("auto".into()),
             target_language: "zh-Hans".into(),
         });
         assert_eq!(rendered.method, HttpMethod::Get);
-        assert!(
-            rendered
-                .url
-                .starts_with("https://translate.googleapis.com/translate_a/single?")
-        );
-        assert!(rendered.url.contains("client=gtx"));
+        assert!(rendered.url.starts_with("https://clients5.google.com/translate_a/t?"));
+        assert!(rendered.url.contains("client=dict-chrome-ex"));
         assert!(rendered.url.contains("sl=auto"));
         assert!(rendered.url.contains("tl=zh-CN"));
-        assert!(rendered.url.contains("dt=t"));
         assert!(
             rendered
                 .url
@@ -385,19 +330,19 @@ mod tests {
 
     #[test]
     fn google_response_concatenates_segments_and_rejects_bad_shapes() {
-        let body = br#"[[["\u4f60\u597d","Hello",null,null,10],["\u4e16\u754c","world",null,null,10]],null,"en"]"#;
-        assert_eq!(parse_google_response(body), Ok("你好世界".into()));
-        assert_eq!(parse_google_response(b"{}"), Err(TranslateError::MissingTranslation));
-        assert_eq!(
-            parse_google_response(br#"[[[""]]]"#),
-            Err(TranslateError::EmptyTranslation)
-        );
-        assert_eq!(parse_google_response(b"not json"), Err(TranslateError::InvalidJson));
+        let parse = super::google::parse_google_response;
+        let legacy = br#"[[["\u4f60\u597d","Hello",null,null,10],["\u4e16\u754c","world",null,null,10]],null,"en"]"#;
+        assert_eq!(parse(legacy), Ok("你好世界".into()));
+        assert_eq!(parse(br#"[["Hello","zh-CN"]]"#), Ok("Hello".into()));
+        assert_eq!(parse(br#"["\u3053\u3093\u306b\u3061\u306f"]"#), Ok("こんにちは".into()));
+        assert_eq!(parse(b"{}"), Err(TranslateError::MissingTranslation));
+        assert_eq!(parse(br#"[[[""]]]"#), Err(TranslateError::EmptyTranslation));
+        assert_eq!(parse(b"not json"), Err(TranslateError::InvalidJson));
     }
 
     #[test]
     fn google_translate_uses_transport_and_parses_response() {
-        let transport = FakeTransport::new(vec![response(r#"[[["你好","Hello",null,null,10]],null,"en"]"#)]);
+        let transport = FakeTransport::new(vec![response(r#"[["你好","en"]]"#)]);
         let token = TranslationToken::default();
         let out = translate_builtin(
             ProviderKind::GoogleGtx,
@@ -410,6 +355,48 @@ mod tests {
         let requests = transport.requests.lock().unwrap();
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].method, HttpMethod::Get);
+    }
+
+    #[test]
+    fn google_falls_back_to_legacy_endpoint_on_429() {
+        let transport = FakeTransport::new(vec![
+            super::super::HttpResponse {
+                status: 429,
+                location: None,
+                body: Vec::new(),
+            },
+            response(r#"[[["你好","Hello",null,null,10]],null,"en"]"#),
+        ]);
+        let token = TranslationToken::default();
+        let out = translate_builtin(
+            ProviderKind::GoogleGtx,
+            &settings(ProviderKind::GoogleGtx),
+            &request("Hello"),
+            &transport,
+            &token,
+        );
+        assert_eq!(out, Ok("你好".into()));
+        let requests = transport.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].url.starts_with("https://clients5.google.com/"));
+        assert!(requests[1].url.starts_with("https://translate.googleapis.com/"));
+    }
+
+    #[test]
+    #[ignore = "需要访问真实 Google 翻译接口"]
+    fn real_google_gtx_translates_hello_world() {
+        let transport = crate::translate::WinHttpTransport;
+        let token = TranslationToken::default();
+        let out = translate_builtin(
+            ProviderKind::GoogleGtx,
+            &settings(ProviderKind::GoogleGtx),
+            &request("你好，世界"),
+            &transport,
+            &token,
+        )
+        .expect("real google translation");
+        println!("google output: {out}");
+        assert!(!out.trim().is_empty());
     }
 
     #[test]

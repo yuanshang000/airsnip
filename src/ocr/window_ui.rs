@@ -117,6 +117,8 @@ pub(super) struct WindowCtx {
     pub(super) active_tab: u8,
     /// 与共享状态对齐的原文版本号（新识别时清空选区）。
     pub(super) edit_epoch: u64,
+    /// 目标语言下拉状态（结果窗口自绘下拉，与设置页同款）。
+    pub(super) lang_menu: super::result_lang_menu::LangMenuState,
 }
 
 impl WindowCtx {
@@ -137,6 +139,7 @@ impl WindowCtx {
             trans_card: SelRect { x: 0, y: 0, w: 0, h: 0 },
             active_tab: 0,
             edit_epoch: 0,
+            lang_menu: super::result_lang_menu::LangMenuState::default(),
         }
     }
 }
@@ -148,6 +151,8 @@ pub(super) struct PaintOut {
     pub(super) max_trans_scroll: f32,
     pub(super) ocr_card: SelRect,
     pub(super) trans_card: SelRect,
+    /// 目标语言下拉展开时的列表几何（收起为 `None`）。
+    pub(super) lang_menu: Option<super::result_lang_menu::LangMenuGeom>,
 }
 
 /// 绘制并刷新窗口上下文（按钮命中区、滚动范围与滚动位置钳制）。
@@ -177,6 +182,12 @@ pub(super) fn present_window(
         ctx.trans_scroll = ctx.trans_scroll.clamp(0.0, out.max_trans_scroll);
         ctx.ocr_card = out.ocr_card;
         ctx.trans_card = out.trans_card;
+        if let Some(geom) = out.lang_menu {
+            ctx.lang_menu.scroll = geom.offset;
+            ctx.lang_menu.geom = Some(geom);
+        } else {
+            ctx.lang_menu.geom = None;
+        }
     }
 }
 

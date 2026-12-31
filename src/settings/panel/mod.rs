@@ -64,8 +64,9 @@ pub struct Panel {
     pub section: Section,
     /// 正在捕获的热键。
     pub capturing: Option<RowId>,
-    /// 捕获热键时已按下、尚未松开的纯修饰键（语音输入可绑定单键，如右 Alt）。
-    pub(super) capturing_mod: Option<u32>,
+    /// 捕获热键时已按下、尚未松开的纯修饰键（按顺序；语音输入可绑定单键，
+    /// 语音翻译支持纯修饰键组合如 Alt+Shift）。
+    pub(super) capturing_mod: Vec<u32>,
     /// 面板窗口句柄（IME 关联操作用）。
     pub(super) hwnd: HWND,
     /// 主程序窗口句柄（更新完成后需要通知它退出，SYS-7）。
@@ -148,7 +149,7 @@ impl Panel {
             nav_hover: None,
             section,
             capturing: None,
-            capturing_mod: None,
+            capturing_mod: Vec::new(),
             hwnd: HWND::default(),
             main_hwnd: HWND::default(),
             ime_old: HIMC(std::ptr::null_mut()),
@@ -204,7 +205,7 @@ pub fn run(app: &mut App) {
         nav_hover: None,
         section: Section::General,
         capturing: None,
-        capturing_mod: None,
+        capturing_mod: Vec::new(),
         hwnd: HWND::default(),
         main_hwnd: app.hwnd,
         ime_old: HIMC(std::ptr::null_mut()),

@@ -84,6 +84,8 @@ pub struct SpeechSettings {
     pub preview: bool,
     /// 无有效输入焦点时显示原生结果悬浮窗（默认开）。
     pub floating_window: bool,
+    /// 语音翻译目标语言（默认英语；来自 `translate::languages` 的代码，未知值按原样保存）。
+    pub translate_target: String,
 }
 
 impl Default for SpeechSettings {
@@ -96,6 +98,7 @@ impl Default for SpeechSettings {
             auto_submit: true,
             preview: true,
             floating_window: true,
+            translate_target: "en".into(),
         }
     }
 }
@@ -119,6 +122,7 @@ mod tests {
         assert_eq!(s.mode, SpeechMode::Toggle);
         assert_eq!(s.language, SpeechLanguage::ZhCn);
         assert!(s.auto_submit && s.preview && s.floating_window);
+        assert_eq!(s.translate_target, "en", "语音翻译默认译为英语");
     }
 
     #[test]

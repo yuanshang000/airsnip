@@ -79,6 +79,7 @@ pub(super) fn start_recovery(host: &mut Host) {
     host.session.reset();
     host.error_for_session = None;
     host.discard_current = false;
+    host.active_translate = false;
     host.target = None;
     host.watchdog_since = None;
     if let Some(wv) = host.webview.take() {

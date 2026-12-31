@@ -109,11 +109,14 @@ pub(super) fn general_rows(items: &mut Vec<Item>, y0: i32, s: f32) {
         s,
     );
     let row_h = (ROW_H as f32 * s) as i32;
-    // 语音输入模式与识别语言（ADR 0072）：v1 固定值，合并为一行只读展示当前生效配置。
-    items.push(Item::Row(mk_row(
-        RowId::SpeechMode,
-        RowKind::Readonly,
-        SK::SettingsSummaryLabel.text(),
+    // 语音翻译目标语言：整行宽下拉，复用 Google 翻译语言表（替代原只读摘要行）。
+    let trans_label = SK::SettingsTranslateLang.text();
+    let (lw, _) = text::measure(trans_label, &FontSpec::new(16.0 * s));
+    items.push(Item::Row(mk_row_wide(
+        RowId::SpeechTranslateLang,
+        RowKind::Select,
+        trans_label,
+        lw,
         y,
         s,
     )));

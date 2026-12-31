@@ -142,12 +142,21 @@ impl App {
         let want = self.config.speech.active();
         let key = self.config.hotkey.speech_key;
         let mods = self.config.hotkey.speech_modifiers;
+        let translate_key = self.config.hotkey.speech_translate_key;
+        let translate_mods = self.config.hotkey.speech_translate_modifiers;
         if want {
             if let Some(s) = &self.speech {
-                s.update(self.config.speech.clone(), key, mods);
+                s.update(self.config.speech.clone(), key, mods, translate_key, translate_mods);
             } else {
-                self.speech =
-                    crate::speech::Speech::start(self.hwnd, self.hinstance, self.config.speech.clone(), key, mods);
+                self.speech = crate::speech::Speech::start(
+                    self.hwnd,
+                    self.hinstance,
+                    self.config.speech.clone(),
+                    key,
+                    mods,
+                    translate_key,
+                    translate_mods,
+                );
             }
         } else if let Some(s) = self.speech.take() {
             s.shutdown();

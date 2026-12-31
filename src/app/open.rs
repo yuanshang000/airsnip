@@ -9,6 +9,9 @@ use windows::core::PCWSTR;
 /// 项目主页（设置面板「关于」页入口）。
 pub const REPO_URL: &str = "https://github.com/yuanshang000/airsnip";
 
+/// 作者 / 维护者主页（设置面板「关于」页入口）。
+pub const AUTHOR_URL: &str = "https://github.com/yuanshang000";
+
 /// 项目 Releases（设置面板「关于」页入口）：下载与更新渠道。
 pub const HOMEPAGE_URL: &str = "https://github.com/yuanshang000/airsnip/releases";
 

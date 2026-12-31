@@ -76,17 +76,23 @@ pub(super) fn on_end(host: &mut Host, session: u64) {
         host.session.reset();
         host.target = None;
         host.discard_current = false;
+        host.active_translate = false;
     } else if host.discard_current {
         host.session.reset();
         host.target = None;
         host.discard_current = false;
+        host.active_translate = false;
         hide_status(host);
     } else if ended.stopped {
+        let translate = host.active_translate;
+        host.active_translate = false;
         let text = host.session.final_text();
         host.session.reset();
         if text.trim().is_empty() {
             host.target = None;
             show_status(host, Tone::Info, K::NoSpeech.text(), None, Some(1800));
+        } else if translate {
+            translate_final(host, &text);
         } else {
             submit_final(host, &text);
         }
@@ -94,13 +100,21 @@ pub(super) fn on_end(host: &mut Host, session: u64) {
         // 未松开热键却收到 onend 且无错误：服务异常结束，不自动重试
         host.session.reset();
         host.target = None;
+        host.active_translate = false;
         show_error_status(host, "service_ended");
     }
     diag::log("state", "ready");
     process::log_snapshot("after_session", host.webview.as_ref().map(|w| w.env()));
 }
 
-fn submit_final(host: &mut Host, text: &str) {
+/// 语音翻译：识别结束后先在线翻译，再按与语音输入相同的出口输出译文（光标处输入 /
+/// 无焦点悬浮窗 / 剪贴板），不向外部应用发送原文。
+fn translate_final(host: &mut Host, text: &str) {
+    diag::log("translate", &format!("start chars={}", text.chars().count()));
+    super::translate::start(host, text);
+}
+
+pub(super) fn submit_final(host: &mut Host, text: &str) {
     let target = host.target.take();
     if host.cfg.auto_submit {
         if let Some(t) = target

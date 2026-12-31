@@ -14,7 +14,8 @@ use super::controls::RowId;
 /// 外部链接行：右侧强调色文字 + 「›」箭头，文案按行类型取。
 pub(super) fn draw_link(pixmap: &mut Pixmap, panel: &Panel, row: &super::controls::Row) {
     let text = match row.id {
-        // 仓库地址与发布页是 ASCII 标识，不翻译
+        // 作者名 / 仓库地址与发布页是标识，不翻译
+        RowId::Author => K::AboutAuthorLink.text(),
         RowId::Repo => "github.com/yuanshang000/airsnip \u{203a}",
         RowId::Homepage => "Releases \u{203a}",
         RowId::Licenses => K::AboutLicensesLink.text(),

@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! 统一结果窗口按钮动作分发（ADR 0069 / OCR-06/07、TR-01/13）。
 
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CheckMenuItem, CreatePopupMenu, DestroyMenu, DestroyWindow, GetClientRect, GetCursorPos, MF_BYCOMMAND,
-    MF_CHECKED, MF_STRING, PostMessageW, SW_MINIMIZE, SetForegroundWindow, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD,
-    TPM_RIGHTBUTTON, TrackPopupMenu, WM_NULL,
-};
-use windows::core::PCWSTR;
-
-use crate::i18n::OverlayKey;
+use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::UI::WindowsAndMessaging::{DestroyWindow, GetClientRect, SW_MINIMIZE, ShowWindow};
 
 use crate::ocr::result_frame::apply_topmost;
+use crate::ocr::result_lang_menu;
 use crate::ocr::result_render::{paint_unified, window_size};
 use crate::ocr::result_select;
-use crate::ocr::result_state::{encode, shared};
+use crate::ocr::result_state::shared;
 use crate::ocr::result_translate;
 use crate::ocr::result_unified_model::build_unified_model;
 use crate::ocr::result_window::{cleanup_all, open_settings, reposition_if_needed, retry_ocr};
@@ -36,7 +30,7 @@ pub(super) fn handle_action(window: HWND, action: WindowAction) {
             }
         }
         WindowAction::Pin => toggle_topmost(window),
-        WindowAction::TargetLang => choose_target_language(window),
+        WindowAction::TargetLang => toggle_target_language(window),
         WindowAction::TabOcr => set_tab(window, 0),
         WindowAction::TabTrans => set_tab(window, 1),
         WindowAction::Cancel => result_translate::cancel_translation(),
@@ -50,58 +44,22 @@ pub(super) fn handle_action(window: HWND, action: WindowAction) {
     }
 }
 
-const TARGET_LANGS: [(&str, OverlayKey); 4] = [
-    ("zh-Hans", OverlayKey::OcrLangZhHans),
-    ("zh-Hant", OverlayKey::OcrLangZhHant),
-    ("en", OverlayKey::OcrLangEn),
-    ("ja", OverlayKey::OcrLangJa),
-];
-
-fn matches_language(current: &str, code: &str) -> bool {
-    let norm = current.trim().to_ascii_lowercase();
-    match code {
-        "zh-Hans" => matches!(norm.as_str(), "zh-hans" | "zh-cn" | "zh_cn" | "zh"),
-        "zh-Hant" => matches!(norm.as_str(), "zh-hant" | "zh-tw" | "zh_tw"),
-        "en" => matches!(norm.as_str(), "en" | "en-us" | "en-gb"),
-        "ja" => matches!(norm.as_str(), "ja" | "ja-jp"),
-        _ => false,
-    }
-}
-
-/// 目标语言下拉：原生弹出菜单，选中后只更新语言并触发重新翻译（不重新 OCR）。
-fn choose_target_language(window: HWND) {
-    let Ok(menu) = (unsafe { CreatePopupMenu() }) else {
+/// 目标语言下拉：打开 / 收起窗口内自绘列表（与设置页同款）；选中项由
+/// `result_lang_menu::on_mouse_down` 写回配置并触发重译（不重新 OCR）。
+fn toggle_target_language(window: HWND) {
+    let Some(ctx) = (unsafe { ctx_from(window) }) else {
         return;
     };
-    let current = crate::settings::Config::load()
-        .ocr
-        .translation
-        .target_language
-        .to_ascii_lowercase();
-    for (index, (code, key)) in TARGET_LANGS.iter().enumerate() {
-        let id = index + 1;
-        let label = encode(key.text());
-        unsafe {
-            let _ = AppendMenuW(menu, MF_STRING, id, PCWSTR(label.as_ptr()));
-            if matches_language(&current, code) {
-                CheckMenuItem(menu, id as u32, MF_BYCOMMAND.0 | MF_CHECKED.0);
-            }
-        }
+    if ctx.lang_menu.open {
+        result_lang_menu::close_menu(&mut ctx.lang_menu);
+    } else {
+        ctx.editing = false;
+        let code = build_unified_model()
+            .map(|model| model.target_language_code)
+            .unwrap_or_else(|| crate::settings::Config::load().ocr.translation.target_language);
+        result_lang_menu::open_menu(&mut ctx.lang_menu, &code);
     }
-    let mut point = POINT::default();
-    let _ = unsafe { GetCursorPos(&mut point) };
-    let _ = unsafe { SetForegroundWindow(window) };
-    let flags = TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY;
-    let command = unsafe { TrackPopupMenu(menu, flags, point.x, point.y, None, window, None) }.0;
-    unsafe {
-        let _ = DestroyMenu(menu);
-        let _ = PostMessageW(Some(window), WM_NULL, WPARAM(0), LPARAM(0));
-    }
-    if command > 0
-        && let Some((code, _)) = TARGET_LANGS.get((command - 1) as usize)
-    {
-        result_translate::set_target_language(code);
-    }
+    refresh_ocr(window);
 }
 
 fn set_tab(window: HWND, tab: u8) {
@@ -146,6 +104,11 @@ pub(super) fn refresh_ocr(window: HWND) {
     let caret = ctx.selection.caret();
     let editing = ctx.editing;
     let active_tab = ctx.active_tab;
+    let lang_menu = result_lang_menu::LangMenuView {
+        open: ctx.lang_menu.open,
+        scroll: ctx.lang_menu.scroll,
+        hover: ctx.lang_menu.hover,
+    };
     let scale = ctx.scale;
     let p = palette();
     let mut rect = RECT::default();
@@ -167,25 +130,23 @@ pub(super) fn refresh_ocr(window: HWND) {
             caret,
             editing,
             active_tab,
+            lang_menu,
         )
     });
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
-    fn target_language_options_cover_common_codes() {
-        let codes: Vec<&str> = TARGET_LANGS.iter().map(|(code, _)| *code).collect();
-        assert_eq!(codes, ["zh-Hans", "zh-Hant", "en", "ja"]);
-        assert!(matches_language("zh-cn", "zh-Hans"));
-        assert!(matches_language("zh_TW", "zh-Hant"));
-        assert!(matches_language("en-US", "en"));
-        assert!(matches_language("ja", "ja"));
-        assert!(!matches_language("ko", "en"));
-        for (_, key) in TARGET_LANGS {
-            assert!(!key.text().is_empty());
-        }
+    fn target_language_options_cover_google_languages() {
+        use crate::translate::languages::{LANGUAGES, index_of};
+        assert_eq!(LANGUAGES.len(), 249);
+        assert_eq!(&LANGUAGES[..5], ["zh-CN", "en", "ru", "ko", "ja"]);
+        assert_eq!(index_of("zh-Hans"), Some(0));
+        assert_eq!(index_of("zh-Hant"), index_of("zh-TW"));
+        assert_eq!(index_of("en-US"), Some(1));
+        assert_eq!(index_of("ja"), Some(4));
+        assert!(!index_of("ko").is_some_and(|i| i == 1));
+        assert!(index_of("not-a-language").is_none());
     }
 }

@@ -10,6 +10,7 @@ pub(in crate::i18n) fn speech(k: SpeechKey) -> &'static str {
         SettingsAutoSubmit => "自動提交結果",
         SettingsPreview => "即時辨識預覽",
         SettingsFloating => "無焦點懸浮窗",
+        SettingsTranslateLang => "語音翻譯目標語言",
         SettingsMode => "語音輸入模式",
         SettingsModeToggle => "按一下開始 / 再按停止",
         SettingsLanguage => "辨識語言",
@@ -19,11 +20,13 @@ pub(in crate::i18n) fn speech(k: SpeechKey) -> &'static str {
         HotkeySpeech => "語音輸入",
         ConsentTitle => "啟用語音輸入",
         ConsentBody => {
-            "語音輸入使用線上語音辨識服務：\n\n• 需要連網，音訊會傳送至第三方線上辨識服務，並非離線辨識\n• 僅在按下快捷鍵開始辨識期間擷取麥克風，再按一下即停止\n• 需要允許 AirSnip 使用麥克風\n• 可隨時在設定中關閉\n\n是否啟用？"
+            "語音輸入使用線上語音辨識服務：\n\n• 需要連網，音訊會傳送至第三方線上辨識服務，並非離線辨識\n• 僅在按下快捷鍵開始辨識期間擷取麥克風，再按一下即停止\n• 使用語音翻譯時，辨識出的文字會傳送至目前設定的線上翻譯服務\n• 需要允許 AirSnip 使用麥克風\n• 可隨時在設定中關閉\n\n是否啟用？"
         }
         Starting => "正在啟動語音辨識…",
         Listening => "正在聆聽，再按一下結束…",
         Processing => "正在完成辨識…",
+        Translating => "正在翻譯…",
+        TranslateFailed => "翻譯失敗，請檢查網路或翻譯設定",
         Done => "已輸入",
         NoSpeech => "未偵測到語音",
         NotReady => "語音服務正在初始化，請稍候…",

@@ -25,6 +25,8 @@ pub(super) fn new(
     cfg: SpeechSettings,
     key: u32,
     mods: u32,
+    translate_key: u32,
+    translate_mods: u32,
 ) -> Option<Host> {
     let (hwnd, status, result) = unsafe {
         let wc = WNDCLASSW {
@@ -60,7 +62,7 @@ pub(super) fn new(
         (hwnd, StatusWindow::create(hinstance), ResultWindow::create(hinstance))
     };
     let queue: EventQueue = Rc::new(RefCell::new(Vec::new()));
-    let hook = hook::install(hwnd, hinstance, key);
+    let hook = hook::install(hwnd, hinstance, key, translate_key, translate_mods);
     if hook.is_none() {
         diag::log("hook", "install_failed");
     }
@@ -74,6 +76,10 @@ pub(super) fn new(
         cfg,
         hotkey_key: key,
         hotkey_mods: mods,
+        translate_key,
+        translate_mods,
+        active_translate: false,
+        translation_gen: 0,
         session: SessionLog::new(),
         error_for_session: None,
         discard_current: false,

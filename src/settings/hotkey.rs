@@ -8,6 +8,13 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_CHAR, MapVirtualKe
 
 use crate::i18n::SettingsKey as K;
 
+mod side;
+use side::modifier_chord_name;
+pub use side::{
+    MOD_ALT_BIT, MOD_CTRL_BIT, MOD_LALT_BIT, MOD_LCTRL_BIT, MOD_LSHIFT_BIT, MOD_LWIN_BIT, MOD_RALT_BIT, MOD_RCTRL_BIT,
+    MOD_RSHIFT_BIT, MOD_RWIN_BIT, MOD_SHIFT_BIT, MOD_WIN_BIT, modifier_bit, modifier_side_bit,
+};
+
 /// 未绑定语义：虚拟键码为 0 表示「该项不绑定任何键」（SYS-2）。
 /// 旧配置里不存在 0 值，只在用户显式清空时出现，回退默认逻辑不受影响。
 pub const UNBOUND: u32 = 0;
@@ -58,10 +65,15 @@ pub struct HotkeyConfig {
     pub ocr_key: u32,
     /// OCR 快捷键修饰键位标志（默认无修饰键）。
     pub ocr_modifiers: u32,
-    /// 语音输入热键（ADR 0072，默认 Ctrl+Shift+F8）：按一下开始、再按一下停止。
+    /// 语音输入热键（ADR 0072，默认右 Alt = `VK_RMENU 0xA5`，无修饰键）：按一下开始、再按一下停止。
     pub speech_key: u32,
-    /// 语音输入热键修饰键位标志。
+    /// 语音输入热键修饰键位标志（默认 0：纯修饰键单键）。
     pub speech_modifiers: u32,
+    /// 语音翻译热键（默认右 Alt + 右 Shift = `VK_RMENU 0xA5` + `MOD_RSHIFT_BIT`）：
+    /// 左侧 Alt+Shift 常被输入法占用，不能设为快捷键；左右按键严格区分。
+    pub speech_translate_key: u32,
+    /// 语音翻译热键的纯修饰键组合位（`MOD_*SIDE_BIT`，区分左右）；由语音线程钩子按松开时判定。
+    pub speech_translate_modifiers: u32,
     /// 遗留字段（旧版本两键共享修饰键，TOML 键名仍为 `modifiers`）：仅加载迁移用，不再写入。
     #[serde(default, skip_serializing, rename = "modifiers")]
     pub legacy_modifiers: u32,
@@ -87,8 +99,10 @@ impl Default for HotkeyConfig {
             last_area_key: 0x52,         // R
             ocr_key: 0x54,
             ocr_modifiers: 0,
-            speech_key: 0x77,    // F8
-            speech_modifiers: 6, // Ctrl + Shift
+            speech_key: 0xA5,                   // 右 Alt（VK_RMENU）
+            speech_modifiers: 0,                // 无修饰键：纯修饰键单键
+            speech_translate_key: 0xA5,         // 右 Alt（VK_RMENU）
+            speech_translate_modifiers: 1 << 9, // 右 Shift（见 MOD_RSHIFT_BIT）
             legacy_modifiers: 0,
         }
     }
@@ -160,18 +174,15 @@ pub fn normalize_vk(vk: u32, scan: u32, extended: bool) -> u32 {
     }
 }
 
-/// 修饰键位掩码（与 `HotkeyConfig` 的 `*_modifiers` 一致）。
-pub const MOD_ALT_BIT: u32 = 1 << 0;
-pub const MOD_CTRL_BIT: u32 = 1 << 1;
-pub const MOD_SHIFT_BIT: u32 = 1 << 2;
-pub const MOD_WIN_BIT: u32 = 1 << 3;
-
 /// 虚拟键 → 显示名（如 F1、Ctrl+C）。未绑定（0）显示为「未设置」。
 /// 定义放在配置模块与键码同源：设置面板键帽与截图控件悬浮提示（EDT-10）都要用，
 /// 不该让覆盖层反向依赖设置面板的内部布局模块。
 pub fn key_name(vk: u32, mods: u32) -> String {
     if vk == UNBOUND {
         return K::KeyUnbound.text().into();
+    }
+    if is_modifier_key(vk) && mods != 0 {
+        return modifier_chord_name(vk, mods);
     }
     let mut s = String::new();
     if mods & MOD_CTRL_BIT != 0 {
@@ -370,5 +381,28 @@ mod modifier_tests {
         assert!(is_modifier_key(0xA5));
         assert!(is_modifier_key(0x12));
         assert!(!is_modifier_key(0x77));
+    }
+
+    /// 语音翻译默认右 Alt + 右 Shift（左侧 Alt+Shift 留给输入法），显示名不区分左右。
+    #[test]
+    fn speech_translate_defaults_to_alt_shift_chord() {
+        let h = HotkeyConfig::default();
+        assert_eq!(h.speech_key, 0xA5, "语音输入默认右 Alt");
+        assert_eq!(h.speech_modifiers, 0);
+        assert_eq!(h.speech_translate_key, 0xA5, "语音翻译基键默认右 Alt");
+        assert_eq!(h.speech_translate_modifiers, MOD_RSHIFT_BIT);
+        assert_eq!(
+            key_name(h.speech_translate_key, h.speech_translate_modifiers),
+            "Alt+Shift"
+        );
+        assert_eq!(modifier_chord_name(0xA0, MOD_ALT_BIT), "Alt+Shift");
+        assert_eq!(
+            modifier_chord_name(0xA4, MOD_CTRL_BIT | MOD_SHIFT_BIT),
+            "Ctrl+Alt+Shift"
+        );
+        assert_eq!(modifier_side_bit(0xA5), MOD_RALT_BIT);
+        assert_eq!(modifier_side_bit(0xA1), MOD_RSHIFT_BIT);
+        assert_eq!(modifier_side_bit(0xA4), MOD_LALT_BIT);
+        assert_eq!(modifier_side_bit(0xA0), MOD_LSHIFT_BIT);
     }
 }

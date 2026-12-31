@@ -7,7 +7,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_ICONWARNING, MB_OK};
 
-use super::{App, ID_HOTKEY_PIN, ID_HOTKEY_SHOT, ID_HOTKEY_SPEECH, message_box, mouse};
+use super::{App, ID_HOTKEY_PIN, ID_HOTKEY_SHOT, ID_HOTKEY_SPEECH, ID_HOTKEY_SPEECH_TRANSLATE, message_box, mouse};
 
 const ERROR_HOTKEY_ALREADY_REGISTERED: u32 = 1409;
 
@@ -19,6 +19,7 @@ impl App {
             let _ = UnregisterHotKey(Some(self.hwnd), ID_HOTKEY_SHOT);
             let _ = UnregisterHotKey(Some(self.hwnd), ID_HOTKEY_PIN);
             let _ = UnregisterHotKey(Some(self.hwnd), ID_HOTKEY_SPEECH);
+            let _ = UnregisterHotKey(Some(self.hwnd), ID_HOTKEY_SPEECH_TRANSLATE);
         }
         let hk = &self.config.hotkey;
         use crate::i18n::AppKey as A;
@@ -34,6 +35,16 @@ impl App {
         if self.config.speech.active() && !crate::settings::hotkey::is_modifier_key(hk.speech_key) {
             let name = crate::i18n::SpeechKey::HotkeySpeech.text();
             self.register_one(ID_HOTKEY_SPEECH, hk.speech_key, hk.speech_modifiers, name);
+        }
+        // 语音翻译（默认 Alt+Shift）：纯修饰键组合同样由语音线程低级键盘钩子识别。
+        if self.config.speech.active() && !crate::settings::hotkey::is_modifier_key(hk.speech_translate_key) {
+            let name = crate::i18n::SettingsKey::KeySpeechTranslate.text();
+            self.register_one(
+                ID_HOTKEY_SPEECH_TRANSLATE,
+                hk.speech_translate_key,
+                hk.speech_translate_modifiers,
+                name,
+            );
         }
     }
 
@@ -97,6 +108,11 @@ impl App {
             ID_HOTKEY_SPEECH => {
                 if let Some(s) = &self.speech {
                     s.hotkey_down();
+                }
+            }
+            ID_HOTKEY_SPEECH_TRANSLATE => {
+                if let Some(s) = &self.speech {
+                    s.hotkey_translate_down();
                 }
             }
             _ => {}

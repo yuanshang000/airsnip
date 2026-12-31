@@ -9,7 +9,7 @@ use super::super::RowId;
 use super::{KeyGroup, KeyRowSpec};
 use crate::i18n::SettingsKey as K;
 /// 快捷键行元数据（顺序即界面顺序：**同组内相邻**，组与组之间由子页签分隔，ADR 0041）。
-pub const KEY_ROWS: [KeyRowSpec; 23] = [
+pub const KEY_ROWS: [KeyRowSpec; 24] = [
     // ── 子页签「截图」─────────────────────────────────────────────
     KeyRowSpec::hotkey(
         RowId::HotkeyShot,
@@ -60,7 +60,7 @@ pub const KEY_ROWS: [KeyRowSpec; 23] = [
             cfg.hotkey.ocr_modifiers = mods;
         },
     ),
-    // 语音输入（ADR 0072）：按一下开始、再按停止（切换式）；默认 Ctrl+Shift+F8，允许单按右 Alt 等修饰键（全局热键）。
+    // 语音输入（ADR 0072）：按一下开始、再按停止（切换式）；默认右 Alt（纯修饰键单键），也可改组合键（全局热键）。
     KeyRowSpec::hotkey(
         RowId::HotkeySpeech,
         K::KeySpeech,
@@ -70,6 +70,18 @@ pub const KEY_ROWS: [KeyRowSpec; 23] = [
         |cfg, vk, mods| {
             cfg.hotkey.speech_key = vk;
             cfg.hotkey.speech_modifiers = mods;
+        },
+    ),
+    // 语音翻译（默认 Alt+Shift）：与语音输入同样切换式，停止后翻译并显示结果窗。
+    KeyRowSpec::hotkey(
+        RowId::HotkeySpeechTranslate,
+        K::KeySpeechTranslate,
+        KeyGroup::Capture,
+        false,
+        |hk, _| (hk.speech_translate_key, hk.speech_translate_modifiers),
+        |cfg, vk, mods| {
+            cfg.hotkey.speech_translate_key = vk;
+            cfg.hotkey.speech_translate_modifiers = mods;
         },
     ),
     // ── 子页签「输出」─────────────────────────────────────────────

@@ -13,14 +13,14 @@ use crate::ocr::window_ui::post_message;
 use crate::ocr::{OcrConfig, OcrError, OcrRuntimeState, OcrService, RgbImage};
 use crate::settings::Config;
 
+use super::result_thread::ocr_thread;
 use super::result_translate;
-use super::result_window_ui::ocr_thread;
 
 pub(super) const MSG_REFRESH: u32 = WM_APP + 1;
 /// 展示 / 还原并激活结果窗口（置顶 + 前台）；只在显式触发与 OCR 完成时发送一次。
 pub(super) const MSG_PRESENT: u32 = WM_APP + 2;
 
-fn show_result_window(state: &super::result_state::State) {
+pub(super) fn show_result_window(state: &super::result_state::State) {
     if state.ocr_hwnd == 0 {
         return;
     }
@@ -121,7 +121,7 @@ pub(crate) fn notify_settings_changed() {
     result_translate::maybe_retranslate_on_settings_changed();
 }
 
-fn ensure_ocr_window(state: &mut super::result_state::State) {
+pub(super) fn ensure_ocr_window(state: &mut super::result_state::State) {
     if state.ocr_hwnd != 0 || state.ocr_starting {
         return;
     }

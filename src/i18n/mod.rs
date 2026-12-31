@@ -65,6 +65,16 @@ pub fn text(lang: Lang, key: Key) -> &'static str {
     }
 }
 
+/// 指定界面语言下的 Google 翻译目标语言名称表（顺序与 `translate::languages::LANGUAGES` 一致）。
+pub fn target_language_names(lang: Lang) -> &'static [&'static str] {
+    match lang {
+        Lang::ZhHans => &zh_hans::TARGET_LANG_NAMES,
+        Lang::ZhHant => &zh_hant::TARGET_LANG_NAMES,
+        Lang::En => &en::TARGET_LANG_NAMES,
+        Lang::Ja => &ja::TARGET_LANG_NAMES,
+    }
+}
+
 /// 当前语言的文案 + 具名占位符替换（`{name}`）。
 /// 找不到的占位符原样留在结果里 —— 宁可界面上露出 `{count}`，也不静默吞掉一个字。
 pub fn t_with(key: Key, args: &[(&str, &str)]) -> String {

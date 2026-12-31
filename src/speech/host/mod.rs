@@ -43,6 +43,12 @@ pub(super) struct Host {
     pub(super) cfg: SpeechSettings,
     pub(super) hotkey_key: u32,
     pub(super) hotkey_mods: u32,
+    pub(super) translate_key: u32,
+    pub(super) translate_mods: u32,
+    /// 当前这一轮是否为语音翻译模式（由开启它的热键决定，停止时沿用）。
+    pub(super) active_translate: bool,
+    /// 最近一次语音翻译请求代号；0 表示没有等待中的翻译，过期结果按代号丢弃。
+    pub(super) translation_gen: u64,
     pub(super) session: SessionLog,
     pub(super) error_for_session: Option<(String, String)>,
     pub(super) discard_current: bool,
@@ -74,6 +80,8 @@ impl Host {
         cfg: SpeechSettings,
         key: u32,
         mods: u32,
+        translate_key: u32,
+        translate_mods: u32,
         startup: std::sync::mpsc::Sender<StartupInfo>,
     ) {
         unsafe {
@@ -84,7 +92,8 @@ impl Host {
         }
         let tid = unsafe { GetCurrentThreadId() };
         let _ = startup.send(StartupInfo { thread_id: tid });
-        let Some(mut host) = lifecycle::new(rx, main_hwnd, hinstance, cfg, key, mods) else {
+        let Some(mut host) = lifecycle::new(rx, main_hwnd, hinstance, cfg, key, mods, translate_key, translate_mods)
+        else {
             diag::log("fatal", "host_window_create_failed");
             return;
         };
@@ -119,13 +128,18 @@ impl Host {
     fn handle_commands(&mut self) {
         while let Ok(cmd) = self.rx.try_recv() {
             match cmd {
-                Cmd::HotkeyDown => flow::on_hotkey_down(self),
-                Cmd::Config(cfg, key, mods) => {
+                Cmd::HotkeyDown(translate) => flow::on_hotkey_down(self, translate),
+                Cmd::Config(cfg, key, mods, translate_key, translate_mods) => {
                     self.cfg = cfg;
                     if key != self.hotkey_key || mods != self.hotkey_mods {
                         self.hotkey_key = key;
                         self.hotkey_mods = mods;
                         hook::set_vk(key);
+                    }
+                    if translate_key != self.translate_key || translate_mods != self.translate_mods {
+                        self.translate_key = translate_key;
+                        self.translate_mods = translate_mods;
+                        hook::set_translate(translate_key, translate_mods);
                     }
                 }
                 Cmd::PowerResume => flow::on_power_resume(self),
@@ -138,9 +152,16 @@ impl Host {
     }
 
     fn tick(&mut self) {
-        // 纯修饰键热键（如右 Alt）由低级钩子投递按下事件；普通热键走主线程 RegisterHotKey。
+        // 纯修饰键热键（如右 Alt）或纯修饰键组合（如 Alt+Shift）由低级钩子投递按下事件；
+        // 普通热键走主线程 RegisterHotKey。
         if hook::take_press() {
-            flow::on_hotkey_down(self);
+            flow::on_hotkey_down(self, false);
+        }
+        if hook::take_translate_press() {
+            flow::on_hotkey_down(self, true);
+        }
+        if let Some((request_id, outcome)) = flow::take_translated() {
+            flow::on_translated(self, request_id, outcome);
         }
         self.check_timeouts();
         self.arm_deadline();

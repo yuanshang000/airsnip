@@ -128,6 +128,11 @@ impl Panel {
                 self.end_capture();
                 crate::output::quick::open_folder(&crate::longshot::debug::log_dir());
             }
+            // 作者 / 维护者（关于页）：用浏览器打开 GitHub 主页
+            RowId::Author => {
+                self.end_capture();
+                crate::app::open::url(crate::app::open::AUTHOR_URL);
+            }
             // 发布页（关于页）：用浏览器打开 GitHub Releases
             RowId::Homepage => {
                 self.end_capture();

@@ -5,7 +5,7 @@
 
 use tiny_skia::Pixmap;
 
-use crate::i18n::{SettingsKey as K, SpeechKey as SK};
+use crate::i18n::SettingsKey as K;
 use crate::overlay::geometry::SelRect;
 use crate::overlay::shape::{rounded_rect, rounded_rect_outline};
 use crate::settings::ThemeSetting;
@@ -138,7 +138,6 @@ pub(super) fn draw_readonly(pixmap: &mut Pixmap, panel: &Panel, row: &Row) {
     }
     let text = match row.id {
         RowId::Widenote => K::KeyModifierNote.text(),
-        RowId::SpeechMode => SK::SettingsSummaryValue.text(),
         _ => "",
     };
     draw_right_text(pixmap, panel, row, text);

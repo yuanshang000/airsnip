@@ -3,6 +3,7 @@
 //! 界面反馈与最终提交在 `flow::ui`。
 
 mod recovery;
+mod translate;
 mod ui;
 
 use std::time::Instant;
@@ -21,6 +22,16 @@ pub(super) fn start_initial(host: &mut Host) {
     recovery::start_initial(host);
 }
 
+/// 取走后台线程完成的语音翻译结果。
+pub(super) fn take_translated() -> Option<(u64, Result<String, String>)> {
+    translate::take()
+}
+
+/// 把翻译结果交给当前宿主（过期请求忽略，有效译文走与语音输入相同的提交流程）。
+pub(super) fn on_translated(host: &mut Host, request_id: u64, outcome: Result<String, String>) {
+    translate::on_result(host, request_id, outcome);
+}
+
 pub(super) fn on_ready_timeout(host: &mut Host) {
     recovery::on_ready_timeout(host);
 }
@@ -33,14 +44,15 @@ fn busy(host: &Host) -> bool {
     host.machine.busy()
 }
 
-/// 热键按下（切换式）：Ready 开始一轮；Starting/Listening 再次按下停止；其它状态提示/忽略。
-pub(super) fn on_hotkey_down(host: &mut Host) {
+/// 热键按下（切换式）：Ready 开始一轮（`translate` 决定本轮是语音输入还是语音翻译）；
+/// Starting/Listening 再次按下停止（沿用本轮模式）；其它状态提示/忽略。
+pub(super) fn on_hotkey_down(host: &mut Host, translate: bool) {
     // 新的一轮开始前收起旧结果窗（不抢焦点）
     if let Some(r) = &host.result {
         r.hide();
     }
     match host.machine.state() {
-        State::Ready => start_session(host),
+        State::Ready => start_session(host, translate),
         State::Starting | State::Listening => stop_session(host),
         State::Initializing | State::Recovering => {
             ui::show_status(host, Tone::Info, K::NotReady.text(), None, Some(1800));
@@ -52,17 +64,20 @@ pub(super) fn on_hotkey_down(host: &mut Host) {
     }
 }
 
-fn start_session(host: &mut Host) {
+fn start_session(host: &mut Host, translate: bool) {
     if let Some(sid) = host.machine.hotkey_down() {
         host.session.reset();
         host.error_for_session = None;
         host.discard_current = false;
+        host.active_translate = translate;
+        host.translation_gen = 0;
         host.target = input::capture_target();
         host.watchdog_since = Some(Instant::now());
         diag::log(
             "session",
             &format!(
-                "start id={sid} target={}",
+                "start id={sid} mode={} target={}",
+                if translate { "translate" } else { "input" },
                 host.target.as_ref().map(|t| t.class.as_str()).unwrap_or("-")
             ),
         );
@@ -117,6 +132,7 @@ pub(super) fn on_watchdog(host: &mut Host) {
     host.session.reset();
     host.error_for_session = None;
     host.discard_current = false;
+    host.active_translate = false;
     host.target = None;
     ui::show_status(host, Tone::Error, K::ErrTimeout.text(), None, Some(3200));
     process::log_snapshot("after_watchdog", recovery::env_of(host));

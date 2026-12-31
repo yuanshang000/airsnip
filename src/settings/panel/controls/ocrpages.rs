@@ -148,10 +148,11 @@ pub(super) fn translation_rows(
                 &mut y,
                 s,
             );
-            push(
+            // 目标语言（Google 支持的全部语言，下拉选择，不手输；默认简体中文）
+            push_wide(
                 items,
                 RowId::TransTargetLang,
-                RowKind::TextInput,
+                RowKind::Select,
                 EK::TransTargetLang.text(),
                 &mut y,
                 s,

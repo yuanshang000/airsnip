@@ -50,7 +50,7 @@ This project is licensed under **GPL-3.0-only**. Copyright and credit for the or
 
 ### Voice input
 - Resident WebView2 + Web Speech API; **toggle mode by default** (press once to start, press again to stop)
-- Default hotkey `Ctrl+Shift+F8`; can be changed to a key combination or a single pure modifier such as right `Alt`
+- Default hotkey `Right Alt`; can be changed to a key combination or a single pure modifier such as right `Alt`
 - Recognized text is injected into the focused app via `SendInput`; when no focus is available it can show a no-focus floating window or copy to the clipboard
 - First enablement shows a privacy notice and requires confirmation; the microphone is captured only while listening and stops on the next press
 - Requires the Windows WebView2 Runtime (normally preinstalled on Windows 11)
@@ -121,7 +121,7 @@ and make the contents of the sibling `current` file equal to the version folder 
 2. Pick a tool from the toolbar or press `1`–`9` / `0`; press `W` for the watermark tool.
 3. `Enter` copies, `Ctrl+S` saves as, `Alt+S` quick-saves.
 4. `F3` pins, `S` starts a long screenshot, `T` runs OCR.
-5. To use voice input, enable it in Settings and accept the privacy notice, then press `Ctrl+Shift+F8` to start/stop.
+5. To use voice input, enable it in Settings and accept the privacy notice, then press `Right Alt` to start/stop.
 
 ## Shortcuts
 
@@ -147,7 +147,7 @@ In the capture overlay:
 | Mouse wheel | Adjust line width / blur strength / font size |
 | `Esc` | Cancel current action / exit capture |
 
-Global hotkeys default to `F1` capture, `F3` pin and `Ctrl+Shift+F8` voice input, all configurable in Settings. Voice input accepts a single pure modifier such as right `Alt`.
+Global hotkeys default to `F1` capture, `F3` pin and `Right Alt` voice input, all configurable in Settings. Voice input accepts a single pure modifier such as right `Alt`.
 
 ## FAQ
 

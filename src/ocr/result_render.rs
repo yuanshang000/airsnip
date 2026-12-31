@@ -5,8 +5,8 @@
 use tiny_skia::Pixmap;
 
 use crate::i18n::{Key, OverlayKey};
-use crate::ocr::result_buttons::button_width;
 use crate::ocr::result_header::{build_footer, header_label, paint_header};
+use crate::ocr::result_lang_menu::{self, LangMenuView};
 use crate::ocr::result_layout::cards;
 use crate::ocr::result_style::{
     CARD_HEADER_H, CARD_INSET, accent_ink, draw_card, draw_chip_at, fill_window, scaled, text_size, translation_ink,
@@ -49,6 +49,7 @@ pub(super) fn paint_unified(
     caret: Option<usize>,
     editing: bool,
     active_tab: u8,
+    lang_menu: LangMenuView,
 ) -> PaintOut {
     fill_window(pixmap, p);
     let w = pixmap.width() as i32;
@@ -162,26 +163,16 @@ pub(super) fn paint_unified(
         translation_ink(p),
     );
     let trans_center_y = layout.trans.y + scaled(CARD_HEADER_H / 2.0, scale);
-    let lang_label = format!("{} \u{25be}", model.target_language);
-    let lang_label = lang_label.as_str();
-    let lang_w = button_width(WindowAction::TargetLang, lang_label, scale);
-    let lang_h = scaled(26.0, scale);
+    let lang_name = model.target_language.as_str();
+    let lang_w = result_lang_menu::trigger_width(lang_name, scale);
+    let lang_h = scaled(30.0, scale);
     let lang_rect = SelRect {
         x: trans_title_end + scaled(8.0, scale),
         y: trans_center_y - lang_h / 2,
         w: lang_w,
         h: lang_h,
     };
-    crate::ocr::result_buttons::draw_button(
-        pixmap,
-        lang_rect,
-        WindowAction::TargetLang,
-        lang_label,
-        true,
-        hover == Some(WindowAction::TargetLang),
-        p,
-        scale,
-    );
+    result_lang_menu::draw_trigger(pixmap, lang_rect, lang_name, lang_menu.open, p, scale);
     buttons.push(Button {
         action: WindowAction::TargetLang,
         rect: lang_rect,
@@ -276,12 +267,18 @@ pub(super) fn paint_unified(
     }
     buttons.extend(build_footer(pixmap, &trans_specs, layout.trans_footer, hover, scale, p));
 
+    // 目标语言下拉列表画在所有窗口内容与按钮之上（与设置页下拉同款浮层）
+    let lang_menu_geom = lang_menu
+        .open
+        .then(|| result_lang_menu::paint_list(pixmap, lang_rect, &model.target_language_code, lang_menu, scale, p));
+
     PaintOut {
         buttons,
         max_ocr_scroll,
         max_trans_scroll,
         ocr_card: layout.ocr,
         trans_card: layout.trans,
+        lang_menu: lang_menu_geom,
     }
 }
 
@@ -304,6 +301,7 @@ mod tests {
             trans_body: trans,
             cancel_translation: false,
             target_language: "简体中文".into(),
+            target_language_code: "zh-CN".into(),
             provider: "Google 翻译（GTX）".into(),
             edit_epoch: 0,
         }
@@ -325,6 +323,7 @@ mod tests {
             None,
             false,
             0,
+            LangMenuView::default(),
         )
     }
 
@@ -456,6 +455,7 @@ mod tests {
                     None,
                     false,
                     0,
+                    LangMenuView::default(),
                 );
                 for (i, b) in out.buttons.iter().enumerate() {
                     assert!(
@@ -494,6 +494,7 @@ mod tests {
             None,
             false,
             0,
+            LangMenuView::default(),
         );
         let path = std::path::PathBuf::from("target/ocr-ui-preview.png");
         pixmap.save_png(&path).expect("save preview");
@@ -519,6 +520,7 @@ mod tests {
             None,
             false,
             0,
+            LangMenuView::default(),
         );
         paint_unified(
             &mut edited,
@@ -532,6 +534,7 @@ mod tests {
             Some(3),
             true,
             0,
+            LangMenuView::default(),
         );
         assert_ne!(plain.data(), edited.data());
     }

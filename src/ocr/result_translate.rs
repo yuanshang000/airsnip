@@ -24,13 +24,14 @@ fn refresh(state: &State) {
 
 /// 点击翻译 / 重新翻译：始终基于当前原文与当前设置发起一次新请求。
 pub(super) fn start_translation() {
-    let settings = Config::load().ocr.translation;
+    let full = Config::load();
     let api_key = SecretStore::load_api_key(&Config::config_dir());
     let has_key = api_key.is_some();
-    let errors = validate_translation_settings(&settings, has_key);
     let Ok(mut state) = shared().lock() else {
         return;
     };
+    let settings = full.ocr.translation;
+    let errors = validate_translation_settings(&settings, has_key);
     state.translation_requested = true;
     let Some(source) = state.current_source() else {
         refresh(&state);

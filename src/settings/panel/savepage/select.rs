@@ -49,6 +49,17 @@ pub(super) fn select_options(_panel: &Panel, id: RowId) -> Vec<Opt> {
             .into_iter()
             .map(Opt::Borrowed)
             .collect(),
+        // 目标语言（Google 翻译支持的完整语言表，顺序见 `translate::languages`）
+        RowId::TransTargetLang => crate::translate::languages::names()
+            .iter()
+            .copied()
+            .map(Opt::Borrowed)
+            .collect(),
+        RowId::SpeechTranslateLang => crate::translate::languages::names()
+            .iter()
+            .copied()
+            .map(Opt::Borrowed)
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -149,6 +160,11 @@ pub(super) fn select_index(panel: &Panel, id: RowId) -> usize {
                 .unwrap_or(usize::MAX)
         }
         RowId::TransProvider => super::super::transpage::provider_index(panel.config.ocr.translation.provider),
+        RowId::TransTargetLang => {
+            crate::translate::languages::index_of(&panel.config.ocr.translation.target_language).unwrap_or(0)
+        }
+        RowId::SpeechTranslateLang => crate::translate::languages::index_of(&panel.config.speech.translate_target)
+            .unwrap_or_else(|| crate::translate::languages::index_of("en").unwrap_or(0)),
         _ => 0,
     }
 }
@@ -207,6 +223,14 @@ pub(super) fn apply_option(panel: &mut Panel, id: RowId, index: usize) {
                     panel.config_dirty = true;
                 }
             }
+            None => return,
+        },
+        RowId::TransTargetLang => match crate::translate::languages::LANGUAGES.get(index) {
+            Some(code) => panel.config.ocr.translation.target_language = (*code).to_string(),
+            None => return,
+        },
+        RowId::SpeechTranslateLang => match crate::translate::languages::LANGUAGES.get(index) {
+            Some(code) => panel.config.speech.translate_target = (*code).to_string(),
             None => return,
         },
         _ => return,
@@ -357,6 +381,65 @@ mod tests {
         assert_eq!(swatch_of(RowId::WaterFont, 0), None, "非颜色行不画色块");
         apply_option(&mut p, RowId::WaterColor, 1);
         assert_eq!(p.config.watermark.color[..3], crate::editor::palette::QUICK[1][..3]);
+    }
+
+    /// 目标语言下拉（Google 翻译支持的全部语言）：默认简体中文，前五项依次为
+    /// 简中 / 英 / 俄 / 韩 / 日；旧 `zh-Hans` 仍定位到简体中文；长列表在面板内滚动。
+    #[test]
+    fn target_language_dropdown_lists_google_languages_in_order() {
+        let mut p = Panel::for_test(
+            crate::settings::panel::controls::Section::Translation,
+            crate::theme::Theme::Light,
+        );
+        let opts = select_options(&p, RowId::TransTargetLang);
+        assert_eq!(opts.len(), crate::translate::languages::LANGUAGES.len());
+        assert_eq!(
+            crate::translate::languages::LANGUAGES[..5],
+            ["zh-CN", "en", "ru", "ko", "ja"]
+        );
+        assert_eq!(select_index(&p, RowId::TransTargetLang), 0, "默认简体中文");
+        assert_eq!(
+            select_value(&p, RowId::TransTargetLang),
+            Opt::Borrowed(crate::translate::languages::names()[0])
+        );
+        p.config.ocr.translation.target_language = "zh-Hans".into();
+        assert_eq!(
+            select_index(&p, RowId::TransTargetLang),
+            0,
+            "旧 zh-Hans 应定位到简体中文"
+        );
+        for (index, code) in [(1, "en"), (2, "ru"), (3, "ko"), (4, "ja")] {
+            apply_option(&mut p, RowId::TransTargetLang, index);
+            assert_eq!(p.config.ocr.translation.target_language, code);
+            assert_eq!(select_index(&p, RowId::TransTargetLang), index);
+        }
+        let layout = p.layout();
+        p.open_select = Some(RowId::TransTargetLang);
+        let list = list_rect(&p, &layout, RowId::TransTargetLang).expect("应有列表矩形");
+        let panel_w = (W as f32 * p.scale) as i32;
+        assert!(
+            list.x >= 0 && list.x + list.w <= panel_w,
+            "长列表不得越出面板：{list:?}"
+        );
+        assert!(visible_count(&p, &layout, RowId::TransTargetLang) <= MAX_VISIBLE);
+    }
+
+    /// 语音翻译目标语言：同一份 Google 语言表，默认英语，写入 `speech.translate_target`。
+    #[test]
+    fn speech_translate_language_dropdown_roundtrip() {
+        let mut p = panel();
+        let opts = select_options(&p, RowId::SpeechTranslateLang);
+        assert_eq!(opts.len(), crate::translate::languages::LANGUAGES.len());
+        assert_eq!(select_index(&p, RowId::SpeechTranslateLang), 1, "默认英语");
+        for (index, code) in [(0, "zh-CN"), (2, "ru"), (3, "ko"), (4, "ja")] {
+            apply_option(&mut p, RowId::SpeechTranslateLang, index);
+            assert_eq!(p.config.speech.translate_target, code);
+            assert_eq!(select_index(&p, RowId::SpeechTranslateLang), index);
+            assert_eq!(
+                p.config.ocr.translation.target_language, "zh-CN",
+                "不得改写 OCR 翻译目标语言"
+            );
+        }
     }
 
     /// 长列表（字体）只画看得下的几项且能滚动，不越出面板。

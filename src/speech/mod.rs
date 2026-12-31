@@ -48,9 +48,10 @@ pub fn take_fatal() -> Option<String> {
 
 /// 主线程 → 宿主线程命令。
 pub(super) enum Cmd {
-    HotkeyDown,
-    /// 更新运行期配置与语音热键（虚拟键 + 修饰位）。
-    Config(SpeechSettings, u32, u32),
+    /// 语音输入 / 语音翻译热键按下（`true` = 翻译模式）。
+    HotkeyDown(bool),
+    /// 更新运行期配置与两个语音热键（虚拟键 + 修饰位）。
+    Config(SpeechSettings, u32, u32, u32, u32),
     /// 系统休眠唤醒：放弃当前轮并停麦克风。
     PowerResume,
     Shutdown,
@@ -76,6 +77,8 @@ impl Speech {
         cfg: SpeechSettings,
         key: u32,
         mods: u32,
+        translate_key: u32,
+        translate_mods: u32,
     ) -> Option<Self> {
         let (tx, rx) = channel();
         let (stx, srx) = channel();
@@ -86,7 +89,17 @@ impl Speech {
             .spawn(move || {
                 let main_hwnd = windows::Win32::Foundation::HWND(main_raw as *mut core::ffi::c_void);
                 let hinstance = windows::Win32::Foundation::HINSTANCE(hinst_raw as *mut core::ffi::c_void);
-                host::Host::run(rx, main_hwnd, hinstance, cfg, key, mods, stx)
+                host::Host::run(
+                    rx,
+                    main_hwnd,
+                    hinstance,
+                    cfg,
+                    key,
+                    mods,
+                    translate_key,
+                    translate_mods,
+                    stx,
+                )
             })
             .ok()?;
         let info = srx.recv_timeout(Duration::from_secs(3)).ok()?;
@@ -107,11 +120,16 @@ impl Speech {
     }
 
     pub fn hotkey_down(&self) {
-        self.post(Cmd::HotkeyDown);
+        self.post(Cmd::HotkeyDown(false));
     }
 
-    pub fn update(&self, cfg: SpeechSettings, key: u32, mods: u32) {
-        self.post(Cmd::Config(cfg, key, mods));
+    /// 语音翻译热键：与语音输入相同的切换式语义，识别结束后翻译并显示结果。
+    pub fn hotkey_translate_down(&self) {
+        self.post(Cmd::HotkeyDown(true));
+    }
+
+    pub fn update(&self, cfg: SpeechSettings, key: u32, mods: u32, translate_key: u32, translate_mods: u32) {
+        self.post(Cmd::Config(cfg, key, mods, translate_key, translate_mods));
     }
 
     pub fn power_resume(&self) {

@@ -138,6 +138,8 @@ pub enum RowId {
     HotkeyOcr,
     /// 语音输入热键（按一下开始 / 再按停止，支持单按修饰键，ADR 0072）。
     HotkeySpeech,
+    /// 语音翻译热键（按一下开始识别、再按停止后翻译并显示结果，默认 Alt+Shift）。
+    HotkeySpeechTranslate,
     /// 贴图热键。
     HotkeyPin,
     /// 再次截图键（覆盖层内按下，默认 Shift+F1，issue #118）：当前画面作为新底图重新框选。
@@ -196,8 +198,8 @@ pub enum RowId {
     SpeechPreview,
     /// 无输入焦点时显示原生结果悬浮窗。
     SpeechFloating,
-    /// 语音输入模式（v1 只读：按一下开始 / 再按停止）。
-    SpeechMode,
+    /// 语音翻译目标语言（Google 翻译语言表的下拉）。
+    SpeechTranslateLang,
     /// 识别语言（v1 只读：简体中文）。
     Ocr,
     Translation,
@@ -255,6 +257,8 @@ pub enum RowId {
     // 旧版只有一个「整条路径模板」输入框（`QuickTemplate`），ADR 0041 改成目录 + 文件名。
     /// 关于（版本与许可）。
     About,
+    /// 作者 / 维护者（关于页，点击用浏览器打开 GitHub 主页）。
+    Author,
     /// 发布页（关于页，点击用浏览器打开）：GitHub Releases。
     Homepage,
     /// 项目地址（关于页，点击用浏览器打开）。
@@ -592,7 +596,7 @@ mod tests {
                     RowId::SpeechPreview,
                     RowId::SpeechAutoSubmit,
                     RowId::SpeechFloating,
-                    RowId::SpeechMode,
+                    RowId::SpeechTranslateLang,
                     RowId::Lang,
                     RowId::OpenLogFolder,
                     RowId::ConfigPath,
@@ -628,6 +632,7 @@ mod tests {
                 ],
                 Section::About => vec![
                     RowId::About,
+                    RowId::Author,
                     RowId::Homepage,
                     RowId::Repo,
                     RowId::Licenses,

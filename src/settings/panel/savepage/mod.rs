@@ -62,7 +62,9 @@ pub(super) fn draw(pixmap: &mut Pixmap, panel: &Panel, row: &Row) {
         | RowId::AutoCheckUpdate
         | RowId::WaterFont
         | RowId::WaterColor
-        | RowId::TransProvider => {
+        | RowId::TransProvider
+        | RowId::TransTargetLang
+        | RowId::SpeechTranslateLang => {
             let open = panel.open_select == Some(row.id);
             let value = select::select_value(panel, row.id);
             select_list::draw_select(pixmap, panel, row, &value, open);
@@ -133,7 +135,9 @@ pub(super) fn on_click(panel: &mut Panel, id: RowId) -> bool {
         | RowId::AutoCheckUpdate
         | RowId::WaterFont
         | RowId::WaterColor
-        | RowId::TransProvider => {
+        | RowId::TransProvider
+        | RowId::TransTargetLang
+        | RowId::SpeechTranslateLang => {
             panel.open_select = if panel.open_select == Some(id) { None } else { Some(id) };
             panel.select_hover = None;
             panel.select_scroll = 0;

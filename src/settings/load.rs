@@ -94,6 +94,16 @@ impl Config {
             cfg.update_mode = crate::settings::UpdateMode::from_legacy(legacy);
             cfg.auto_check_update = legacy;
         }
+        // 迁移：语音输入默认热键由 Ctrl+Shift+F8 改为右 Alt；旧默认值的配置随之升级。
+        if cfg.hotkey.speech_key == 0x77 && cfg.hotkey.speech_modifiers == 6 {
+            cfg.hotkey.speech_key = 0xA5;
+            cfg.hotkey.speech_modifiers = 0;
+        }
+        // 迁移：语音翻译默认由左 Alt + Shift 改为右 Alt + 右 Shift（不占用左 Alt+Shift）。
+        if cfg.hotkey.speech_translate_key == 0xA4 && cfg.hotkey.speech_translate_modifiers == 1 << 2 {
+            cfg.hotkey.speech_translate_key = 0xA5;
+            cfg.hotkey.speech_translate_modifiers = crate::settings::hotkey::MOD_RSHIFT_BIT;
+        }
         cfg
     }
 
@@ -124,6 +134,31 @@ mod tests {
                 "provider={raw} 不得被加载迁移改写"
             );
         }
+    }
+
+    #[test]
+    fn legacy_speech_default_hotkey_migrates_to_right_alt() {
+        let cfg = Config::parse_with_migrations("[hotkey]\nspeech_key = 119\nspeech_modifiers = 6\n");
+        assert_eq!(cfg.hotkey.speech_key, 0xA5, "旧默认 Ctrl+Shift+F8 应迁移为右 Alt");
+        assert_eq!(cfg.hotkey.speech_modifiers, 0);
+        let custom = Config::parse_with_migrations("[hotkey]\nspeech_key = 120\nspeech_modifiers = 6\n");
+        assert_eq!(custom.hotkey.speech_key, 120, "用户自定义热键不得被迁移改写");
+        assert_eq!(custom.hotkey.speech_modifiers, 6);
+    }
+
+    #[test]
+    fn legacy_speech_translate_default_migrates_to_right_alt_right_shift() {
+        let cfg =
+            Config::parse_with_migrations("[hotkey]\nspeech_translate_key = 164\nspeech_translate_modifiers = 4\n");
+        assert_eq!(cfg.hotkey.speech_translate_key, 0xA5, "右 Alt");
+        assert_eq!(
+            cfg.hotkey.speech_translate_modifiers,
+            crate::settings::hotkey::MOD_RSHIFT_BIT,
+            "右 Shift"
+        );
+        let d = crate::settings::HotkeyConfig::default();
+        assert_eq!(d.speech_translate_key, 0xA5);
+        assert_eq!(d.speech_translate_modifiers, crate::settings::hotkey::MOD_RSHIFT_BIT);
     }
 
     #[test]
