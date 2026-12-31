@@ -4,7 +4,6 @@
 mod backend;
 mod builtin;
 mod error;
-pub(crate) mod google_verify;
 mod http;
 mod index_image;
 mod index_translate;
@@ -16,7 +15,6 @@ mod secret;
 mod service;
 mod validation;
 mod winhttp;
-mod winhttp_location;
 
 pub use backend::{ImageTranslationBackend, RestTranslationBackend};
 pub use error::{FieldError, TranslateError};

@@ -134,7 +134,6 @@ keys!(
         OcrErrorResponseTooLarge,
         OcrErrorEmptyTranslation,
         OcrErrorNetwork,
-        OcrErrorTls,
         OcrErrorHttp,
         OcrErrorConfig,
         /// 原生图片翻译状态卡片与确认提示（ADR 0075）。
@@ -145,11 +144,6 @@ keys!(
         OcrImageUploadConfirm,
         OcrErrorRateLimited,
         OcrErrorServer,
-        /// Google 人机验证（ADR 0079）。
-        OcrErrorGoogleVerify,
-        OcrErrorGoogleVerifyHint,
-        OcrErrorGoogleVerifyStill,
-        OcrErrorRateLimitVerifyHint,
         OcrFieldImageMode,
         /// 翻译结果窗口关闭按钮（与「取消」区分）。
         OcrClose,
@@ -202,11 +196,6 @@ keys!(
         OcrRetranslate,
         OcrTranslationSettings,
         OcrCopyTranslation,
-        /// Google 验证恢复按钮（ADR 0079）。
-        OcrGoogleOpenBrowser,
-        OcrGoogleRetry,
-        OcrToastBrowserOpened,
-        OcrToastBrowserFailed,
         OcrEdited,
         OcrTranslateHint,
         OcrResultWindowTitle,

@@ -92,7 +92,6 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         OcrErrorResponseTooLarge => "翻译响应过大",
         OcrErrorEmptyTranslation => "译文为空",
         OcrErrorNetwork => "网络请求失败",
-        OcrErrorTls => "TLS 握手失败，请检查网络、代理或系统时间",
         OcrErrorHttp => "翻译服务返回错误",
         OcrNativeImageTitle => "原生图片翻译",
         OcrNativeImageHint => "图片将由 Index-Translate 直接翻译，不经过本地 OCR",
@@ -100,12 +99,6 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         OcrImageUploadConfirm => "原生图片翻译会把当前截图上传到 {url}。是否继续？",
         OcrErrorRateLimited => "请求过于频繁（HTTP 429），请稍后重试",
         OcrErrorServer => "翻译服务暂时不可用（HTTP 5xx）",
-        OcrErrorGoogleVerify => "Google 翻译需要人工验证",
-        OcrErrorGoogleVerifyHint => {
-            "Google 检测到当前网络存在异常流量，暂时无法提供翻译服务。请在浏览器中完成验证，然后返回 AirSnip 重新尝试。"
-        }
-        OcrErrorGoogleVerifyStill => "浏览器验证未能恢复 AirSnip 的翻译请求。Google 可能仍在限制当前网络或程序会话。",
-        OcrErrorRateLimitVerifyHint => "请求过于频繁，请稍后重试，或在浏览器中检查是否需要验证。",
         OcrFieldImageMode => "当前服务不支持原生图片翻译",
         OcrErrorConfig => "翻译设置无效",
         OcrClose => "关闭",
@@ -147,10 +140,6 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         OcrRetranslate => "重新翻译",
         OcrTranslationSettings => "翻译设置",
         OcrCopyTranslation => "复制译文",
-        OcrGoogleOpenBrowser => "打开浏览器验证",
-        OcrGoogleRetry => "验证完成，重新尝试",
-        OcrToastBrowserOpened => "已在浏览器打开验证页面",
-        OcrToastBrowserFailed => "无法打开浏览器，请手动访问 google.com/sorry",
         OcrEdited => "已编辑",
         OcrTranslateHint => "点击「翻译」查看译文",
         OcrResultWindowTitle => "AirSnip 识图与翻译",

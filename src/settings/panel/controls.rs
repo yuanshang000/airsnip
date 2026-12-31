@@ -240,10 +240,6 @@ pub enum RowId {
     TransSourceLang,
     TransTargetLang,
     TransTimeout,
-    /// Google 人工验证恢复（ADR 0079）：检测到验证时显示带按钮的提示。
-    TransGoogleVerifyHint,
-    /// Google 人工验证恢复（ADR 0079）：允许打开浏览器验证并手动重试。
-    TransGoogleVerifyRecovery,
     TransImageMode,
     TransTest,
     TransApiKey,
@@ -674,8 +670,6 @@ mod tests {
                     RowId::TransSourceLang,
                     RowId::TransTargetLang,
                     RowId::TransTimeout,
-                    RowId::TransGoogleVerifyHint,
-                    RowId::TransGoogleVerifyRecovery,
                     RowId::TransErrors,
                 ],
                 Section::Selection => vec![

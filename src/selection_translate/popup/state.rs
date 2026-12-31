@@ -198,8 +198,6 @@ impl PopupState {
             TranslateError::Timeout => simple(O::OcrTimeout),
             TranslateError::Cancelled => simple(O::OcrCancelled),
             TranslateError::Network => simple(O::OcrErrorNetwork),
-            TranslateError::Tls => simple(O::OcrErrorTls),
-            TranslateError::GoogleVerification => simple(O::OcrErrorGoogleVerify),
             TranslateError::Http(429) => simple(O::OcrErrorRateLimited),
             TranslateError::Http(500..=599) => simple(O::OcrErrorServer),
             TranslateError::Http(s) | TranslateError::Redirect(s) => {

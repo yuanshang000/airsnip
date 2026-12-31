@@ -41,10 +41,7 @@ fn action_accent(action: WindowAction, p: &Palette) -> [u8; 4] {
 }
 
 fn is_primary(action: WindowAction) -> bool {
-    matches!(
-        action,
-        WindowAction::Translate | WindowAction::Retranslate | WindowAction::GoogleVerifyOpen
-    )
+    matches!(action, WindowAction::Translate | WindowAction::Retranslate)
 }
 
 fn is_tinted(action: WindowAction) -> bool {

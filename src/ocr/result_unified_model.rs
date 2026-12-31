@@ -22,16 +22,7 @@ pub(super) enum TransPanelBody {
     Loading,
     Done(String),
     Cancelled,
-    Error {
-        title: String,
-        detail: Option<String>,
-    },
-    /// Google 人机验证（ADR 0079）：`can_open` 为假时只展示提示、不提供浏览器入口。
-    Verify {
-        title: String,
-        detail: String,
-        can_open: bool,
-    },
+    Error { title: String, detail: Option<String> },
 }
 
 pub(super) struct UnifiedPaintModel {
@@ -89,12 +80,10 @@ pub(super) fn build_unified_model() -> Option<UnifiedPaintModel> {
     let source_present =
         state.current_source().is_some() || (native_image && cfg.uses_native_image() && state.model.image().is_some());
     let snapshot = state.translation.snapshot();
-    let effective = snapshot.map(|s| s.settings.clone()).unwrap_or_else(|| cfg.clone());
-    let provider_kind = effective.provider;
-    let target_language = effective.target_language.clone();
-    let google_hint = effective.google_verify_hint;
-    let google_recovery = effective.google_verify_recovery;
-    let retry_failed = crate::translate::google_verify::last_retry_failed();
+    let provider_kind = snapshot.map(|s| s.settings.provider).unwrap_or(cfg.provider);
+    let target_language = snapshot
+        .map(|s| s.settings.target_language.clone())
+        .unwrap_or_else(|| cfg.target_language.clone());
     let translation_enabled = cfg.enabled;
     let translate_reason = if !translation_enabled {
         Some(off)
@@ -108,16 +97,7 @@ pub(super) fn build_unified_model() -> Option<UnifiedPaintModel> {
         TranslateViewState::Loading { .. } => (TransPanelBody::Loading, true),
         TranslateViewState::Done { text, .. } => (TransPanelBody::Done(text.clone()), false),
         TranslateViewState::Cancelled { .. } => (TransPanelBody::Cancelled, false),
-        TranslateViewState::Error { error, .. } => (
-            error_body(
-                error,
-                google_hint,
-                google_recovery,
-                retry_failed,
-                provider_kind == ProviderKind::GoogleGtx,
-            ),
-            false,
-        ),
+        TranslateViewState::Error { error, .. } => (error_body(error), false),
     };
     Some(UnifiedPaintModel {
         ocr_body,
@@ -138,29 +118,8 @@ pub(super) fn build_unified_model() -> Option<UnifiedPaintModel> {
     })
 }
 
-fn error_body(
-    error: &TranslateError,
-    google_hint: bool,
-    google_recovery: bool,
-    retry_failed: bool,
-    google_provider: bool,
-) -> TransPanelBody {
+fn error_body(error: &TranslateError) -> TransPanelBody {
     match error {
-        // 识别为 Google 人机验证：给出可操作提示，而不是笼统的 HTTP 302。
-        TranslateError::GoogleVerification if google_hint && google_provider => TransPanelBody::Verify {
-            title: OverlayKey::OcrErrorGoogleVerify.text().to_string(),
-            detail: if retry_failed {
-                OverlayKey::OcrErrorGoogleVerifyStill.text().to_string()
-            } else {
-                OverlayKey::OcrErrorGoogleVerifyHint.text().to_string()
-            },
-            can_open: google_recovery,
-        },
-        // 关闭「Google 验证提示」后恢复原有错误展示流程。
-        TranslateError::GoogleVerification => TransPanelBody::Error {
-            title: format!("{} (HTTP 302)", OverlayKey::OcrErrorHttp.text()),
-            detail: None,
-        },
         TranslateError::Config(field) => TransPanelBody::Error {
             title: field_reason(field),
             detail: Some(OverlayKey::OcrHintTranslationConfig.text().to_string()),
@@ -168,11 +127,6 @@ fn error_body(
         TranslateError::Timeout => simple(OverlayKey::OcrTimeout),
         TranslateError::Cancelled => TransPanelBody::Cancelled,
         TranslateError::Network => simple(OverlayKey::OcrErrorNetwork),
-        TranslateError::Tls => simple(OverlayKey::OcrErrorTls),
-        TranslateError::Http(429) if google_hint && google_provider => TransPanelBody::Error {
-            title: OverlayKey::OcrErrorRateLimited.text().to_string(),
-            detail: Some(OverlayKey::OcrErrorRateLimitVerifyHint.text().to_string()),
-        },
         TranslateError::Http(429) => simple(OverlayKey::OcrErrorRateLimited),
         TranslateError::Http(500..=599) => simple(OverlayKey::OcrErrorServer),
         TranslateError::Http(status) | TranslateError::Redirect(status) => TransPanelBody::Error {
@@ -240,39 +194,9 @@ mod tests {
     use super::*;
 
     fn title(error: &TranslateError) -> String {
-        match error_body(error, true, true, false, false) {
+        match error_body(error) {
             TransPanelBody::Error { title, .. } => title,
             _ => panic!("expected error body for {error:?}"),
-        }
-    }
-
-    #[test]
-    fn google_verification_has_dedicated_prompt_and_can_be_disabled() {
-        match error_body(&TranslateError::GoogleVerification, true, true, false, true) {
-            TransPanelBody::Verify {
-                title,
-                detail,
-                can_open,
-            } => {
-                assert_eq!(title, OverlayKey::OcrErrorGoogleVerify.text());
-                assert_eq!(detail, OverlayKey::OcrErrorGoogleVerifyHint.text());
-                assert!(can_open);
-            }
-            _ => panic!("应展示 Google 验证提示"),
-        }
-        match error_body(&TranslateError::GoogleVerification, true, false, false, true) {
-            TransPanelBody::Verify { can_open, .. } => assert!(!can_open, "关闭恢复后不提供浏览器按钮"),
-            _ => panic!("应展示 Google 验证提示"),
-        }
-        match error_body(&TranslateError::GoogleVerification, false, true, false, true) {
-            TransPanelBody::Error { title, .. } => assert!(title.contains("HTTP 302")),
-            _ => panic!("关闭提示后应回落到原有错误展示"),
-        }
-        match error_body(&TranslateError::Http(429), true, true, false, true) {
-            TransPanelBody::Error { detail, .. } => {
-                assert_eq!(detail.as_deref(), Some(OverlayKey::OcrErrorRateLimitVerifyHint.text()))
-            }
-            _ => panic!("Google 429 应附带验证提示"),
         }
     }
 

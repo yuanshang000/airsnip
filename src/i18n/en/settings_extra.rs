@@ -78,8 +78,6 @@ pub(in crate::i18n) fn settings_extra(k: ExtraSettingsKey) -> &'static str {
         TransSourceLang => "Source language",
         TransTargetLang => "Target language",
         TransTimeout => "Timeout (seconds)",
-        TransGoogleVerifyHint => "Show a prompt when Google verification is detected",
-        TransGoogleVerifyRecovery => "Browser verification recovery (experimental)",
         TransApiKey => "API Key",
         TransApiKeySet => "Saved (encrypted)",
         TransApiKeyUnset => "Not set",

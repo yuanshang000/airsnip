@@ -47,8 +47,6 @@ pub(super) fn toggle_on(panel: &Panel, id: RowId) -> Option<bool> {
         RowId::Ocr => panel.config.ocr.enabled,
         RowId::OcrToolbar => panel.config.toolbar.ocr_button_visible(),
         RowId::Translation => panel.config.ocr.translation.enabled,
-        RowId::TransGoogleVerifyHint => panel.config.ocr.translation.google_verify_hint,
-        RowId::TransGoogleVerifyRecovery => panel.config.ocr.translation.google_verify_recovery,
         // 快速保存的两个开关（OUT-2 / ADR 0041）
         RowId::SaveNotify => panel.config.quick_save.notify,
         RowId::SaveCopy => panel.config.quick_save.also_copy,

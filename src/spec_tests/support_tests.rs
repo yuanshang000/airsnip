@@ -45,8 +45,6 @@ pub fn openai_settings() -> TranslationSettings {
         request_template: String::new(),
         response_pointer: String::new(),
         screenshot_mode: ScreenshotTranslateMode::OcrText,
-        google_verify_hint: true,
-        google_verify_recovery: true,
     }
 }
 
@@ -68,7 +66,5 @@ pub fn custom_settings() -> TranslationSettings {
             r#"{"model":"{{model}}","text":"{{text}}","from":"{{source_language}}","to":"{{target_language}}"}"#.into(),
         response_pointer: "/translation".into(),
         screenshot_mode: ScreenshotTranslateMode::OcrText,
-        google_verify_hint: true,
-        google_verify_recovery: true,
     }
 }

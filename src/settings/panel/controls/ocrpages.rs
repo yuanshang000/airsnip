@@ -165,25 +165,6 @@ pub(super) fn translation_rows(
                 &mut y,
                 s,
             );
-            if provider == ProviderKind::GoogleGtx {
-                // Google 人工验证恢复（ADR 0079）：两个开关独立生效，关闭即恢复原错误流程
-                push(
-                    items,
-                    RowId::TransGoogleVerifyHint,
-                    RowKind::Toggle,
-                    EK::TransGoogleVerifyHint.text(),
-                    &mut y,
-                    s,
-                );
-                push(
-                    items,
-                    RowId::TransGoogleVerifyRecovery,
-                    RowKind::Toggle,
-                    EK::TransGoogleVerifyRecovery.text(),
-                    &mut y,
-                    s,
-                );
-            }
             if provider == ProviderKind::IndexTranslate {
                 push(
                     items,
