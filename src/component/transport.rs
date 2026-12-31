@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 生产用组件传输实现：HTTPS 直连、禁重定向、大小上限与取消。
+//! 生产用组件传输实现：仅 HTTPS、允许 HTTPS 重定向、大小上限与取消。
 
 use super::http_client::{self, MAX_MANIFEST_BYTES, MAX_PACKAGE_BYTES};
 use super::{ComponentError, ComponentTransport, DownloadToken};

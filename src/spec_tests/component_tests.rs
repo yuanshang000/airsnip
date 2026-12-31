@@ -893,3 +893,43 @@ fn cmp_09_disk_and_io_failures_preserve_active_version_and_cleanup() {
     assert_eq!(std::fs::read_to_string(root.join("previous")).unwrap().trim(), "A");
     assert!(root.join("A").join("rapidocrlite.dll").is_file());
 }
+
+#[test]
+#[ignore = "真实网络：从 GitHub Release 下载并安装 OCR 组件"]
+fn cmp_real_github_component_manifest_and_package_download_install() {
+    let root = temp_dir("cmp-real-github");
+    let url = crate::settings::OcrSettings::default().manifest_url();
+    let transport = Arc::new(crate::component::WinHttpComponentTransport);
+    let manager = ComponentManager::with_transport(root.clone(), transport);
+    let manifest = manager
+        .check_updates(&url, crate::component::OCR_COMPONENT_PUBKEY_HEX)
+        .expect("真实清单下载并验签应成功")
+        .expect("清单应存在");
+    assert_eq!(manifest.version, "5.0.0a18");
+    let mut progress = Vec::new();
+    manager
+        .download_and_install(
+            &manifest,
+            crate::component::OCR_COMPONENT_PUBKEY_HEX,
+            &DownloadToken::default(),
+            &mut |received, total| progress.push((received, total)),
+        )
+        .expect("真实组件包下载、哈希校验与安装应成功");
+    assert_eq!(
+        manager.status(),
+        ComponentStatus::Installed {
+            version: "5.0.0a18".into()
+        }
+    );
+    let config = manager.ocr_config().expect("安装后应能解析 OCR 路径");
+    for path in [
+        &config.dll_path,
+        &config.det_model,
+        &config.rec_model,
+        &config.dictionary,
+    ] {
+        assert!(path.is_file(), "组件文件应存在：{path:?}");
+    }
+    assert!(!progress.is_empty(), "下载应报告进度");
+    let _ = std::fs::remove_dir_all(&root);
+}

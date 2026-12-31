@@ -105,7 +105,7 @@ Get the latest release from GitHub Releases:
 
 ### OCR component
 
-The OCR engine (RapidOCRLite) and models (PP-OCRv6 tiny) are distributed as a separate component, not bundled in this repository. Install it in **Settings → OCR → Components**, or place it manually:
+The OCR engine (RapidOCRLite) and models (PP-OCRv6 tiny) are distributed as a separate component, not bundled in this repository. In **Settings → OCR → Components**, click check updates / download and install to fetch, verify and install it from the component release assets (`ocr-component-v5.0.0a18`), or place it manually:
 
 ```text
 <exe directory>\components\ocr\<version>\

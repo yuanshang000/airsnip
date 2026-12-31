@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::error::ComponentError;
 
-pub const OCR_COMPONENT_PUBKEY_HEX: &str = "7f772f64493b9d720b89f6895581cde9068c9b260a59e454c84a9ecc6bfbea9d";
+pub const OCR_COMPONENT_PUBKEY_HEX: &str = "782276fe824603b14aaea55ae58cb2053a042aa64024a3117225b66950b4674a";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelEntry {

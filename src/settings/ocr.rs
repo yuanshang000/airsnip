@@ -82,7 +82,8 @@ impl OcrSettings {
         {
             return url.to_string();
         }
-        "https://github.com/yuanshang000/airsnip/releases/latest/download/ocr-manifest.json".to_string()
+        "https://github.com/yuanshang000/airsnip/releases/download/ocr-component-v5.0.0a18/ocr-manifest.json"
+            .to_string()
     }
 }
 

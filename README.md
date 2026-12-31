@@ -116,7 +116,7 @@
 
 ### OCR 组件
 
-OCR 引擎（RapidOCRLite）与模型（PP-OCRv6 tiny）作为独立组件分发，不内置于本仓库。可在「设置 → OCR识别 → 组件」中检查并安装；也可手动放置到：
+OCR 引擎（RapidOCRLite）与模型（PP-OCRv6 tiny）作为独立组件分发，不内置于本仓库。在「设置 → OCR识别 → 组件」中点击检查更新 / 下载并安装，即可从组件 Release 资产（`ocr-component-v5.0.0a18`）自动下载、验签并安装；也可手动放置到：
 
 ```text
 <exe 所在目录>\components\ocr\<版本>\
@@ -180,7 +180,7 @@ OCR 引擎（RapidOCRLite）与模型（PP-OCRv6 tiny）作为独立组件分发
 <details>
 <summary><strong>为什么 OCR 显示未安装或下载失败？</strong></summary>
 
-OCR 组件需要单独安装，且按 exe 所在目录存放（便携模式）。请确认 `components\ocr\current` 指向的版本目录中包含 `rapidocrlite.dll`、`det.onnx`、`rec.onnx`、`dict.txt`。如果内置清单地址不可用，可手动放置组件文件或配置 `AIRSNIP_OCR_MANIFEST_URL` / `[ocr] manifest_url`。
+OCR 组件需要单独安装，且按 exe 所在目录存放（便携模式）。请确认 `components\ocr\current` 指向的版本目录中包含 `rapidocrlite.dll`、`det.onnx`、`rec.onnx`、`dict.txt`。v1.3.1 起可在设置页在线下载安装；如网络受限，可手动放置组件文件或配置 `AIRSNIP_OCR_MANIFEST_URL` / `[ocr] manifest_url`。
 </details>
 
 <details>

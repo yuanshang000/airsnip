@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 组件下载用的受限 HTTPS 客户端（ADR 0070）：仅 HTTPS、禁重定向、大小上限、可取消。
+//! 组件下载用的受限 HTTPS 客户端（ADR 0070）：仅 HTTPS、允许 HTTPS 重定向（禁止降级到 HTTP）、大小上限、可取消。
 //!
 //! 空闲时不创建线程；仅在请求期间启动监视线程，取消/超时直接关闭请求句柄。
 
@@ -105,7 +105,7 @@ fn spawn_watcher(token: &DownloadToken, shared: Arc<Mutex<Option<usize>>>) -> Wa
     Watcher { done, join }
 }
 
-/// 流式 GET：每个数据块交给 `on_chunk`，总大小不超过 `max_bytes`；不跟随重定向。
+/// 流式 GET：每个数据块交给 `on_chunk`，总大小不超过 `max_bytes`；跟随 HTTPS 重定向，禁止降级到 HTTP。
 pub fn get_stream(
     url: &str,
     max_bytes: usize,
@@ -155,8 +155,9 @@ pub fn get_stream(
             return Err(network_error(token));
         }
         let _watcher = spawn_watcher(token, shared);
-        let never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_le_bytes();
-        WinHttpSetOption(Some(handle.raw), WINHTTP_OPTION_REDIRECT_POLICY, Some(&never))
+        // GitHub Releases 资产会 302 到 objects.githubusercontent.com；允许 HTTPS 重定向，但禁止降到 HTTP。
+        let policy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP.to_le_bytes();
+        WinHttpSetOption(Some(handle.raw), WINHTTP_OPTION_REDIRECT_POLICY, Some(&policy))
             .map_err(|_| network_error(token))?;
         WinHttpSendRequest(handle.raw, None, None, 0, 0, 0).map_err(|_| network_error(token))?;
         if token.is_cancelled() {
@@ -165,7 +166,7 @@ pub fn get_stream(
         WinHttpReceiveResponse(handle.raw, std::ptr::null_mut()).map_err(|_| network_error(token))?;
         let status = read_status(handle.raw)?;
         if (300..400).contains(&status) {
-            return Err(ComponentError::Download(format!("HTTP {status} 重定向被禁止")));
+            return Err(ComponentError::Download(format!("HTTP {status} 重定向失败")));
         }
         if !(200..300).contains(&status) {
             return Err(ComponentError::Download(format!("HTTP {status}")));
