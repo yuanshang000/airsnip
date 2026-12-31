@@ -48,6 +48,16 @@ pub fn send_request(
     }
     let response = transport.send(request, cancel)?;
     if (300..400).contains(&response.status) {
+        // 只把 Google 官方 `/sorry` 页识别为验证；其它 3xx 仍是普通重定向错误。
+        if response
+            .location
+            .as_deref()
+            .is_some_and(super::google_verify::is_verification_location)
+        {
+            super::google_verify::remember_url(response.location.as_deref());
+            super::google_verify::log_status(response.status, true);
+            return Err(TranslateError::GoogleVerification);
+        }
         return Err(TranslateError::Redirect(response.status));
     }
     if !(200..300).contains(&response.status) {
@@ -55,6 +65,12 @@ pub fn send_request(
     }
     if response.body.len() > 1024 * 1024 {
         return Err(TranslateError::ResponseTooLarge);
+    }
+    // 200 却是验证页 HTML：不能把验证码页面当译文解析。
+    if super::google_verify::looks_like_verification_html(&response.body) {
+        super::google_verify::remember_url(None);
+        super::google_verify::log_status(response.status, true);
+        return Err(TranslateError::GoogleVerification);
     }
     Ok(response)
 }

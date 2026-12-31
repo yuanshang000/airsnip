@@ -70,6 +70,8 @@ impl fmt::Display for FieldError {
 pub enum TranslateError {
     Config(FieldError),
     Network,
+    /// WinHTTP 报告的 TLS / 证书握手失败（与普通网络错误分开提示）。
+    Tls,
     Timeout,
     Cancelled,
     Http(u16),
@@ -81,6 +83,8 @@ pub enum TranslateError {
     MissingTranslation,
     EmptyTranslation,
     ImageEncode,
+    /// Google 人机验证（`/sorry` 重定向或验证页 HTML）；验证地址只存在内存，不在错误里携带。
+    GoogleVerification,
 }
 
 impl TranslateError {
@@ -99,6 +103,14 @@ impl TranslateError {
     pub fn sanitized_detail(&self) -> String {
         self.to_string()
     }
+
+    /// WinHTTP 最后错误码 → 错误类别；只区分 TLS / 证书类，其余统一为网络错误。
+    pub fn from_winhttp_code(code: u32) -> Self {
+        match code {
+            12037 | 12038 | 12045 | 12057 | 12157 | 12169 | 12170 | 12175 | 12179 | 12188 => Self::Tls,
+            _ => Self::Network,
+        }
+    }
 }
 
 impl fmt::Display for TranslateError {
@@ -106,6 +118,7 @@ impl fmt::Display for TranslateError {
         match self {
             Self::Config(error) => write!(f, "translation configuration error: {error}"),
             Self::Network => f.write_str("translation network error"),
+            Self::Tls => f.write_str("translation TLS handshake failed"),
             Self::Timeout => f.write_str("translation timed out"),
             Self::Cancelled => f.write_str("translation cancelled"),
             Self::Http(status) => write!(f, "translation service returned HTTP {status}"),
@@ -117,6 +130,7 @@ impl fmt::Display for TranslateError {
             Self::MissingTranslation => f.write_str("translation response has no valid text"),
             Self::EmptyTranslation => f.write_str("translation response text is empty"),
             Self::ImageEncode => f.write_str("translation image could not be encoded"),
+            Self::GoogleVerification => f.write_str("google translate requires browser verification"),
         }
     }
 }

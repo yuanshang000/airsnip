@@ -78,6 +78,8 @@ pub(in crate::i18n) fn settings_extra(k: ExtraSettingsKey) -> &'static str {
         TransSourceLang => "來源語言",
         TransTargetLang => "目標語言",
         TransTimeout => "逾時（秒）",
+        TransGoogleVerifyHint => "偵測到 Google 驗證時顯示提示",
+        TransGoogleVerifyRecovery => "人工驗證復原（實驗性）",
         TransApiKey => "API Key",
         TransApiKeySet => "已加密儲存",
         TransApiKeyUnset => "未設定",

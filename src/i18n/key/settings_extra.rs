@@ -77,6 +77,8 @@ keys!(
         TransSourceLang,
         TransTargetLang,
         TransTimeout,
+        TransGoogleVerifyHint,
+        TransGoogleVerifyRecovery,
         TransApiKey,
         TransApiKeySet,
         TransApiKeyUnset,

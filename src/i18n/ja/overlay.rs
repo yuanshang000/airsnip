@@ -92,6 +92,7 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         OcrErrorResponseTooLarge => "翻訳の応答が大きすぎます",
         OcrErrorEmptyTranslation => "翻訳結果が空です",
         OcrErrorNetwork => "ネットワークに接続できません",
+        OcrErrorTls => "TLS ハンドシェイクに失敗しました。ネットワーク、プロキシ、システム時刻を確認してください",
         OcrErrorHttp => "翻訳サービスでエラーが発生しました",
         OcrNativeImageTitle => "ネイティブ画像翻訳",
         OcrNativeImageHint => "画像はローカル OCR を経由せず Index-Translate が直接翻訳します",
@@ -99,6 +100,16 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         OcrImageUploadConfirm => "ネイティブ画像翻訳は現在のスクリーンショットを {url} に送信します。続行しますか？",
         OcrErrorRateLimited => "リクエストが多すぎます（HTTP 429）。しばらくしてから再試行してください",
         OcrErrorServer => "翻訳サービスが一時的に利用できません（HTTP 5xx）",
+        OcrErrorGoogleVerify => "Google 翻訳には本人確認が必要です",
+        OcrErrorGoogleVerifyHint => {
+            "Google がこのネットワークの異常なトラフィックを検出したため、現在翻訳を提供できません。ブラウザで確認を完了してから AirSnip に戻り、再試行してください。"
+        }
+        OcrErrorGoogleVerifyStill => {
+            "ブラウザでの確認後も AirSnip の翻訳リクエストは復旧しませんでした。Google がこのネットワークまたはアプリのセッションを制限している可能性があります。"
+        }
+        OcrErrorRateLimitVerifyHint => {
+            "リクエストが多すぎます。しばらく待って再試行するか、ブラウザで確認が必要かどうかをご確認ください。"
+        }
         OcrFieldImageMode => "このプロバイダーは画像の直接翻訳に対応していません",
         OcrErrorConfig => "翻訳の設定を確認してください",
         OcrClose => "閉じる",
@@ -140,6 +151,10 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         OcrRetranslate => "再翻訳",
         OcrTranslationSettings => "翻訳設定",
         OcrCopyTranslation => "訳文をコピー",
+        OcrGoogleOpenBrowser => "ブラウザで確認を開く",
+        OcrGoogleRetry => "確認完了、再試行",
+        OcrToastBrowserOpened => "確認ページをブラウザで開きました",
+        OcrToastBrowserFailed => "ブラウザを開けませんでした。google.com/sorry を手動で開いてください",
         OcrEdited => "編集済み",
         OcrTranslateHint => "「翻訳」を押すと訳文を表示します",
         OcrResultWindowTitle => "AirSnip 文字認識と翻訳",

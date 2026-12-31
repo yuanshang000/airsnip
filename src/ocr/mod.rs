@@ -30,6 +30,7 @@ mod result_style;
 mod result_text;
 mod result_thread;
 mod result_toast;
+mod result_trans_card;
 mod result_trans_header;
 mod result_trans_select;
 mod result_translate;

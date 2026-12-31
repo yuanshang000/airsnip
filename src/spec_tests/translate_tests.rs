@@ -367,6 +367,131 @@ fn tr_07_http_errors_and_redirects_do_not_follow_or_leak_credentials() {
     assert_no_sensitive_leak(&error);
 }
 
+#[test]
+fn tr_14_google_verification_is_detected_without_following_or_leaking() {
+    let http_request = HttpRequest {
+        method: crate::translate::HttpMethod::Get,
+        url: "https://clients5.google.com/translate_a/t?client=dict-chrome-ex".into(),
+        headers: vec![],
+        body: Vec::new(),
+        timeout: Duration::from_secs(30),
+    };
+    let token = TranslationToken::default();
+
+    // 302 → Google 官方 /sorry：识别为人工验证，不跟随重定向。
+    for location in [
+        "https://www.google.com/sorry/index?continue=https://translate.google.com/&q=TOP+SECRET+SOURCE",
+        "https://google.com/sorry/",
+        "https://consent.google.com/sorry?x=1",
+    ] {
+        let transport = FakeTransport::new(Ok(HttpResponse {
+            status: 302,
+            location: Some(location.into()),
+            body: Vec::new(),
+        }));
+        let error = send_translation(&transport, &http_request, &token, None).expect_err("verification");
+        assert_eq!(error, TranslateError::GoogleVerification);
+        assert!(error.retryable(), "人工验证可手动重试");
+        let requests = transport.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1, "不得跟随重定向");
+        assert_eq!(requests[0].url, http_request.url);
+        drop(requests);
+        let texts = [error.to_string(), error.sanitized_detail(), format!("{error:?}")];
+        for text in texts {
+            assert!(!text.contains("sorry"), "错误不得携带验证地址：{text}");
+            assert!(!text.contains("TOP SECRET"), "错误不得携带源文本：{text}");
+        }
+    }
+
+    // 其它 3xx（非 Google /sorry）仍保持普通重定向错误。
+    for location in [
+        Some("https://www.google.com/translate_a/t"),
+        Some("https://evil.example/sorry/index"),
+        Some("http://www.google.com/sorry/index"),
+        Some("https://evilgoogle.com/sorry/index"),
+        None,
+    ] {
+        let transport = FakeTransport::new(Ok(HttpResponse {
+            status: 302,
+            location: location.map(str::to_string),
+            body: Vec::new(),
+        }));
+        let error = send_translation(&transport, &http_request, &token, None).expect_err("redirect");
+        assert_eq!(error, TranslateError::Redirect(302), "location={location:?}");
+    }
+
+    // 200 却是验证页 HTML：不得当译文解析。
+    let html = b"<!doctype html><html><head><title>https://www.google.com/sorry/index</title></head><body>Our systems have detected unusual traffic. Google</body></html>";
+    let transport = FakeTransport::new(Ok(HttpResponse {
+        status: 200,
+        location: None,
+        body: html.to_vec(),
+    }));
+    let error = send_translation(&transport, &http_request, &token, None).expect_err("html verification");
+    assert_eq!(error, TranslateError::GoogleVerification);
+
+    // 正常 JSON 仍可解析。
+    let transport = FakeTransport::new(Ok(HttpResponse {
+        status: 200,
+        location: None,
+        body: br#"{"translated":"hi"}"#.to_vec(),
+    }));
+    let text = send_translation(&transport, &http_request, &token, Some("/translated")).expect("json");
+    assert_eq!(text, "hi");
+
+    // 429 仍是限流而不是验证码。
+    let transport = FakeTransport::new(Ok(HttpResponse {
+        status: 429,
+        location: None,
+        body: b"Too Many Requests".to_vec(),
+    }));
+    let error = send_translation(&transport, &http_request, &token, None).expect_err("429");
+    assert_eq!(error, TranslateError::Http(429));
+
+    // TLS / 证书握手失败与普通网络错误分开。
+    for code in [12037u32, 12038, 12045, 12057, 12157, 12169, 12170, 12175, 12179, 12188] {
+        assert_eq!(
+            TranslateError::from_winhttp_code(code),
+            TranslateError::Tls,
+            "code={code}"
+        );
+    }
+    for code in [0u32, 12002, 12007, 12029, 12152] {
+        assert_eq!(
+            TranslateError::from_winhttp_code(code),
+            TranslateError::Network,
+            "code={code}"
+        );
+    }
+    assert!(TranslateError::Tls.to_string().contains("TLS"));
+    assert!(TranslateError::Tls.retryable());
+    let _ = crate::translate::google_verify::verification_url();
+}
+
+#[test]
+fn tr_15_google_defaults_keep_verification_recovery_switches_compatible() {
+    let defaults = TranslationSettings::default();
+    assert!(defaults.google_verify_hint, "默认启用验证提示");
+    assert!(defaults.google_verify_recovery, "默认允许浏览器验证恢复");
+    // 旧配置缺字段时反序列化回落默认（ADR 0047 容错）
+    let toml = r#"
+enabled = true
+provider = "GoogleGtx"
+"#;
+    let parsed: TranslationSettings = toml::from_str(toml).expect("old config parses");
+    assert!(parsed.google_verify_hint);
+    assert!(parsed.google_verify_recovery);
+    let off = r#"
+enabled = true
+provider = "GoogleGtx"
+google_verify_hint = false
+google_verify_recovery = false
+"#;
+    let parsed: TranslationSettings = toml::from_str(off).expect("flags parse");
+    assert!(!parsed.google_verify_hint);
+    assert!(!parsed.google_verify_recovery);
+}
+
 struct SlowBackend {
     delay: Duration,
     calls: AtomicUsize,

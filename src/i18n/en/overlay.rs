@@ -92,6 +92,7 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         OcrErrorResponseTooLarge => "Translation response is too large",
         OcrErrorEmptyTranslation => "Translation is empty",
         OcrErrorNetwork => "Network request failed",
+        OcrErrorTls => "TLS handshake failed. Check your network, proxy or system time",
         OcrErrorHttp => "Translation service returned an error",
         OcrNativeImageTitle => "Native image translation",
         OcrNativeImageHint => "The image is translated directly by Index-Translate without local OCR",
@@ -99,6 +100,16 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         OcrImageUploadConfirm => "Native image translation uploads the current screenshot to {url}. Continue?",
         OcrErrorRateLimited => "Rate limited (HTTP 429). Try again later",
         OcrErrorServer => "Translation service is temporarily unavailable (HTTP 5xx)",
+        OcrErrorGoogleVerify => "Google Translate needs verification",
+        OcrErrorGoogleVerifyHint => {
+            "Google detected unusual traffic from this network and cannot translate right now. Complete the check in your browser, then return to AirSnip and try again."
+        }
+        OcrErrorGoogleVerifyStill => {
+            "Browser verification did not restore AirSnip translation. Google may still be limiting this network or app session."
+        }
+        OcrErrorRateLimitVerifyHint => {
+            "Too many requests. Try again later, or check in your browser whether verification is required."
+        }
         OcrFieldImageMode => "This provider does not support native image translation",
         OcrErrorConfig => "Invalid translation settings",
         OcrClose => "Close",
@@ -140,6 +151,10 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         OcrRetranslate => "Translate again",
         OcrTranslationSettings => "Translation settings",
         OcrCopyTranslation => "Copy translation",
+        OcrGoogleOpenBrowser => "Open in browser",
+        OcrGoogleRetry => "Verified, retry",
+        OcrToastBrowserOpened => "Verification page opened in your browser",
+        OcrToastBrowserFailed => "Could not open the browser. Visit google.com/sorry manually",
         OcrEdited => "Edited",
         OcrTranslateHint => "Click Translate to see the translation",
         OcrResultWindowTitle => "AirSnip OCR & Translate",

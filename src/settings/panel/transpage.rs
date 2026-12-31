@@ -29,6 +29,18 @@ pub(super) fn on_click(panel: &mut Panel, id: RowId) -> bool {
             toggle_enabled(panel);
             true
         }
+        RowId::TransGoogleVerifyHint => {
+            let flag = &mut panel.config.ocr.translation.google_verify_hint;
+            *flag = !*flag;
+            panel.config_dirty = true;
+            true
+        }
+        RowId::TransGoogleVerifyRecovery => {
+            let flag = &mut panel.config.ocr.translation.google_verify_recovery;
+            *flag = !*flag;
+            panel.config_dirty = true;
+            true
+        }
         RowId::TransClearKey => {
             if panel.has_api_key {
                 match SecretStore::clear_api_key(&Config::config_dir()) {
@@ -483,6 +495,47 @@ mod tests {
 
     fn s_text(value: (String, bool, bool)) -> String {
         value.0
+    }
+
+    #[test]
+    fn google_verify_toggles_flip_flags_and_only_show_for_google() {
+        let mut p = panel();
+        let ids: Vec<RowId> = p
+            .layout()
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Row(row) => Some(row.id),
+                _ => None,
+            })
+            .collect();
+        assert!(ids.contains(&RowId::TransGoogleVerifyHint));
+        assert!(ids.contains(&RowId::TransGoogleVerifyRecovery));
+        assert!(p.config.ocr.translation.google_verify_hint);
+        assert!(p.config.ocr.translation.google_verify_recovery);
+        assert!(on_click(&mut p, RowId::TransGoogleVerifyHint));
+        assert!(!p.config.ocr.translation.google_verify_hint);
+        assert!(p.config_dirty);
+        p.config_dirty = false;
+        assert!(on_click(&mut p, RowId::TransGoogleVerifyRecovery));
+        assert!(!p.config.ocr.translation.google_verify_recovery);
+        assert!(p.config_dirty);
+
+        let q = openai_panel();
+        let ids: Vec<RowId> = q
+            .layout()
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Row(row) => Some(row.id),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            !ids.contains(&RowId::TransGoogleVerifyHint),
+            "非 Google 服务不显示验证开关"
+        );
+        assert!(!ids.contains(&RowId::TransGoogleVerifyRecovery));
     }
 
     #[test]

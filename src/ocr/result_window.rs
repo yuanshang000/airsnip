@@ -278,6 +278,7 @@ pub(super) fn cleanup_all() {
         return;
     };
     result_translate::close_state(&mut state);
+    crate::translate::google_verify::reset();
     state.model.close();
     state.ocr_local_error = false;
     state.ocr_hwnd = 0;

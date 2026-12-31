@@ -24,6 +24,10 @@ pub(super) enum WindowAction {
     Pin,
     TargetLang,
     Provider,
+    /// Google 人机验证：用系统浏览器打开验证页（ADR 0079）。
+    GoogleVerifyOpen,
+    /// Google 人机验证：用户确认完成验证后手动重试一次。
+    GoogleVerifyRetry,
     TabOcr,
     TabTrans,
     Cancel,

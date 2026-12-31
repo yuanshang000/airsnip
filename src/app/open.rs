@@ -27,9 +27,15 @@ pub const NEW_ISSUE_URL: &str = "https://github.com/yuanshang000/airsnip/issues/
 
 /// 用默认程序打开 URL（失败时静默：链接打不开不影响主流程）。
 pub fn url(url: &str) {
+    let _ = url_checked(url);
+}
+
+/// 用默认程序打开 URL 并返回是否交给了系统（ShellExecuteW > 32 视为成功）。
+/// 只有 Google 人工验证入口需要据此提示「无法打开浏览器」。
+pub fn url_checked(url: &str) -> bool {
     let op: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
     let file: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
-    unsafe {
+    let result = unsafe {
         ShellExecuteW(
             None,
             PCWSTR(op.as_ptr()),
@@ -37,6 +43,7 @@ pub fn url(url: &str) {
             PCWSTR::null(),
             PCWSTR::null(),
             SW_SHOWNORMAL,
-        );
-    }
+        )
+    };
+    result.0 as isize > 32
 }

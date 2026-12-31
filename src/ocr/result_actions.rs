@@ -54,6 +54,8 @@ pub(super) fn handle_action(window: HWND, action: WindowAction) {
                 toast(window, OverlayKey::OcrToastSelectAll.text());
             }
         }
+        WindowAction::GoogleVerifyOpen => open_google_verify(window),
+        WindowAction::GoogleVerifyRetry => retry_after_google_verify(window),
         WindowAction::Pin => toggle_topmost(window),
         WindowAction::TargetLang => toggle_target_language(window),
         WindowAction::Provider => toggle_provider_menu(window),
@@ -70,6 +72,30 @@ pub(super) fn handle_action(window: HWND, action: WindowAction) {
             cleanup_all();
             let _ = unsafe { DestroyWindow(window) };
         }
+    }
+}
+
+/// Google 人工验证（ADR 0079）：用系统默认浏览器打开 Google 的 `/sorry` 验证页。
+/// 只在用户点击时打开一次，不自动重复打开；地址来自内存记录，缺失时回落官方入口。
+fn open_google_verify(window: HWND) {
+    let url = crate::translate::google_verify::verification_url();
+    let opened = crate::app::open::url_checked(&url);
+    crate::translate::google_verify::log_browser_opened(opened);
+    let key = if opened {
+        OverlayKey::OcrToastBrowserOpened
+    } else {
+        OverlayKey::OcrToastBrowserFailed
+    };
+    toast(window, key.text());
+}
+
+/// 用户确认已完成浏览器验证：只重试一次原翻译请求，成功与否以真实响应为准。
+fn retry_after_google_verify(window: HWND) {
+    crate::translate::google_verify::mark_retry();
+    if result_translate::retry_translation() {
+        toast(window, OverlayKey::OcrTranslating.text());
+    } else {
+        crate::translate::google_verify::abort_retry();
     }
 }
 

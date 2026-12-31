@@ -45,6 +45,8 @@ fn set_01_settings_pages_fields_and_save_normalization() {
         request_template: "{\"text\":\"{{text}}\"}".into(),
         response_pointer: "/translation".into(),
         screenshot_mode: ScreenshotTranslateMode::OcrText,
+        google_verify_hint: true,
+        google_verify_recovery: true,
     };
     assert_eq!(settings.provider, ProviderKind::CustomRest);
     assert_ne!(ProviderKind::OpenAiCompatible, ProviderKind::CustomRest);

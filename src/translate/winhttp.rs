@@ -167,6 +167,11 @@ impl HttpTransport for WinHttpTransport {
             }
             WinHttpReceiveResponse(handle.raw(), std::ptr::null_mut()).map_err(|_| network_error(cancel))?;
             let status = read_status(handle.raw())?;
+            // 3xx 只读取 `Location` 供上层区分 Google 验证页与普通重定向，绝不跟随。
+            let location = (300..400)
+                .contains(&status)
+                .then(|| super::winhttp_location::read_location(handle.raw()))
+                .flatten();
             let mut body = Vec::new();
             loop {
                 if cancel.is_cancelled() {
@@ -193,11 +198,7 @@ impl HttpTransport for WinHttpTransport {
                 .map_err(|_| network_error(cancel))?;
                 body.truncate(start + read as usize);
             }
-            Ok(HttpResponse {
-                status,
-                location: None,
-                body,
-            })
+            Ok(HttpResponse { status, location, body })
         }
     }
 }
@@ -269,7 +270,7 @@ fn network_error(cancel: &TranslationToken) -> TranslateError {
     if cancel.is_cancelled() {
         TranslateError::Cancelled
     } else {
-        TranslateError::Network
+        TranslateError::from_winhttp_code(unsafe { windows::Win32::Foundation::GetLastError().0 })
     }
 }
 

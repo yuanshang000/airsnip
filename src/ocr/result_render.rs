@@ -12,8 +12,8 @@ use crate::ocr::result_provider_menu::{self, ProviderMenuView};
 use crate::ocr::result_style::{CARD_HEADER_H, accent_ink, draw_card, draw_chip_at, fill_window, scaled};
 use crate::ocr::result_text::{body_font, draw_caret, paint_content_segments, secondary_font};
 use crate::ocr::result_toast;
-use crate::ocr::result_trans_header;
-use crate::ocr::result_unified_model::{OcrBody, TransPanelBody, UnifiedPaintModel};
+use crate::ocr::result_trans_card;
+use crate::ocr::result_unified_model::{OcrBody, UnifiedPaintModel};
 use crate::ocr::result_widgets::draw_scrollbar;
 use crate::ocr::window_ui::{Button, PaintOut, WindowAction};
 use crate::theme::Palette;
@@ -158,108 +158,23 @@ pub(super) fn paint_unified(
     }
     buttons.extend(build_footer(pixmap, &ocr_specs, layout.ocr_footer, hover, scale, p));
 
-    // ── 翻译卡片头部（标题、目标语言下拉、复制译文按钮）──
-    let lang_rect = result_trans_header::paint(
+    // ── 翻译卡片（标题、正文、底部按钮与服务类型下拉）──
+    let trans_card = result_trans_card::paint(
         pixmap,
-        layout.trans,
+        &layout,
         model,
         scale,
         p,
         hover,
+        trans_scroll,
+        overlay.trans_selection,
         overlay.lang_menu,
+        overlay.provider_menu,
         &mut buttons,
     );
-
-    let mut trans_segments: Vec<(&str, f32, [u8; 4])> = Vec::new();
-    match &model.trans_body {
-        TransPanelBody::Idle => {
-            trans_segments.push((OverlayKey::OcrTranslateHint.text(), body_font(scale), p.text_dim));
-            if let Some(reason) = model.translate_reason.as_deref() {
-                trans_segments.push((reason, secondary_font(scale), p.text_dim));
-            }
-        }
-        TransPanelBody::Loading => {
-            trans_segments.push((OverlayKey::OcrTranslating.text(), body_font(scale), p.text_dim))
-        }
-        TransPanelBody::Done(text) => trans_segments.push((text, body_font(scale), p.text)),
-        TransPanelBody::Cancelled => {
-            trans_segments.push((OverlayKey::OcrCancelled.text(), body_font(scale), p.text_dim))
-        }
-        TransPanelBody::Error { title, detail } => {
-            trans_segments.push((title, body_font(scale), p.text));
-            if let Some(detail) = detail {
-                trans_segments.push((detail, secondary_font(scale), p.text_dim));
-            }
-        }
-    }
-    let trans_ink = crate::ocr::result_style::translation_ink(p);
-    let trans_selection = matches!(&model.trans_body, TransPanelBody::Done(_))
-        .then_some(overlay.trans_selection)
-        .flatten();
-    let max_trans_scroll = paint_content_segments(
-        pixmap,
-        layout.trans_body,
-        crate::ocr::result_style::card_fill(p),
-        &trans_segments,
-        scale,
-        trans_scroll,
-        trans_selection,
-        [trans_ink[0], trans_ink[1], trans_ink[2], 64],
-    );
-    draw_scrollbar(
-        pixmap,
-        layout.trans.x + layout.trans.w - scaled(9.0, scale),
-        layout.trans_body.y,
-        layout.trans_body.y + layout.trans_body.h,
-        trans_scroll,
-        max_trans_scroll,
-        scale,
-        p,
-    );
-    // 翻译卡片底部：左侧动作按钮，右侧服务类型下拉（与目标语言下拉同款）。
-    let footer = layout.trans_footer;
-    let provider_rect = result_trans_header::paint_provider_footer(
-        pixmap,
-        footer,
-        model,
-        overlay.provider_menu.open,
-        scale,
-        p,
-        &mut buttons,
-    );
-    let mut button_area = footer;
-    button_area.w = (button_area.w - provider_rect.w - scaled(8.0, scale)).max(scaled(40.0, scale));
-    let can_translate = model.source_present && model.translation_enabled;
-    let mut trans_specs: Vec<(WindowAction, &str, bool)> = Vec::new();
-    match &model.trans_body {
-        TransPanelBody::Idle => {
-            trans_specs.push((WindowAction::Translate, OverlayKey::OcrTranslate.text(), can_translate));
-            trans_specs.push((WindowAction::Settings, OverlayKey::OcrTranslationSettings.text(), true));
-        }
-        TransPanelBody::Loading => {
-            if model.cancel_translation {
-                trans_specs.push((WindowAction::Cancel, OverlayKey::OcrCancel.text(), true));
-            }
-            trans_specs.push((WindowAction::Settings, OverlayKey::OcrTranslationSettings.text(), true));
-        }
-        TransPanelBody::Done(_) => {
-            trans_specs.push((
-                WindowAction::Retranslate,
-                OverlayKey::OcrRetranslate.text(),
-                can_translate,
-            ));
-            trans_specs.push((WindowAction::Settings, OverlayKey::OcrTranslationSettings.text(), true));
-        }
-        TransPanelBody::Cancelled | TransPanelBody::Error { .. } => {
-            trans_specs.push((
-                WindowAction::Retranslate,
-                OverlayKey::OcrRetranslate.text(),
-                can_translate,
-            ));
-            trans_specs.push((WindowAction::Settings, OverlayKey::OcrTranslationSettings.text(), true));
-        }
-    }
-    buttons.extend(build_footer(pixmap, &trans_specs, button_area, hover, scale, p));
+    let lang_rect = trans_card.lang_rect;
+    let provider_rect = trans_card.provider_rect;
+    let max_trans_scroll = trans_card.max_scroll;
 
     if let Some(text) = overlay.toast.as_deref() {
         result_toast::paint(pixmap, text, scale);
@@ -302,6 +217,7 @@ mod tests {
     use super::*;
     use crate::ocr::result_layout::{min_window_size, window_size};
     use crate::ocr::result_text::{body_font, secondary_font};
+    use crate::ocr::result_unified_model::TransPanelBody;
     use crate::ocr::result_window_font_sizes;
 
     fn model(body: OcrBody, trans: TransPanelBody) -> UnifiedPaintModel {
@@ -592,7 +508,7 @@ mod tests {
             for pkey in provider_keys {
                 let provider = text(lang, Key::ExtraSettings(pkey));
                 let pw = result_lang_menu::trigger_width(provider, 1.0);
-                let states: [[(WindowAction, &str); 2]; 3] = [
+                let states: [[(WindowAction, &str); 2]; 4] = [
                     [
                         (WindowAction::Translate, text(lang, Key::Overlay(OK::OcrTranslate))),
                         (
@@ -614,8 +530,27 @@ mod tests {
                             text(lang, Key::Overlay(OK::OcrTranslationSettings)),
                         ),
                     ],
+                    [
+                        (
+                            WindowAction::GoogleVerifyOpen,
+                            text(lang, Key::Overlay(OK::OcrGoogleOpenBrowser)),
+                        ),
+                        (
+                            WindowAction::GoogleVerifyRetry,
+                            text(lang, Key::Overlay(OK::OcrGoogleRetry)),
+                        ),
+                    ],
                 ];
                 for specs in states {
+                    // 验证态只会在 Google 内置服务下出现；其它服务的页脚不会渲染这两个按钮。
+                    if pkey != EK::TransProviderGoogle
+                        && matches!(
+                            specs[0].0,
+                            WindowAction::GoogleVerifyOpen | WindowAction::GoogleVerifyRetry
+                        )
+                    {
+                        continue;
+                    }
                     let buttons: i32 = specs
                         .iter()
                         .map(|(action, label)| button_width(*action, label, 1.0))
@@ -626,6 +561,46 @@ mod tests {
                         "{lang:?}「{provider}」底部按钮+服务下拉宽 {need} 超过最小窗口页脚 {footer_w}",
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn verify_state_shows_open_browser_and_manual_retry_only() {
+        let with_open = TransPanelBody::Verify {
+            title: "Google 翻译需要人工验证".into(),
+            detail: "请在浏览器中完成验证".into(),
+            can_open: true,
+        };
+        let out = render(&model(OcrBody::Text("Hello".into()), with_open));
+        let actions: Vec<_> = out.buttons.iter().map(|b| b.action).collect();
+        assert!(actions.contains(&WindowAction::GoogleVerifyOpen));
+        assert!(actions.contains(&WindowAction::GoogleVerifyRetry));
+        assert!(actions.contains(&WindowAction::Provider), "仍可手动切换翻译服务");
+        assert!(!actions.contains(&WindowAction::Retranslate));
+        let open = out
+            .buttons
+            .iter()
+            .find(|b| b.action == WindowAction::GoogleVerifyOpen)
+            .unwrap();
+        assert!(open.enabled);
+        // 关闭「人工验证恢复」：不提供打开浏览器按钮，仍保留手动重试。
+        let no_open = TransPanelBody::Verify {
+            title: "Google 翻译需要人工验证".into(),
+            detail: "请切换服务".into(),
+            can_open: false,
+        };
+        let out = render(&model(OcrBody::Text("Hello".into()), no_open));
+        let actions: Vec<_> = out.buttons.iter().map(|b| b.action).collect();
+        assert!(!actions.contains(&WindowAction::GoogleVerifyOpen));
+        assert!(actions.contains(&WindowAction::GoogleVerifyRetry));
+        for (i, b) in out.buttons.iter().enumerate() {
+            for other in &out.buttons[i + 1..] {
+                let overlap = b.rect.x < other.rect.x + other.rect.w
+                    && other.rect.x < b.rect.x + b.rect.w
+                    && b.rect.y < other.rect.y + other.rect.h
+                    && other.rect.y < b.rect.y + b.rect.h;
+                assert!(!overlap, "验证态按钮重叠：{b:?} / {other:?}");
             }
         }
     }

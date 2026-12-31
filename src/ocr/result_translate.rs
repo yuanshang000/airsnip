@@ -151,6 +151,7 @@ fn spawn_translation(generation: u64, snapshot: TranslationSnapshot, api_key: St
             let Ok(mut state) = shared().lock() else {
                 return;
             };
+            crate::translate::google_verify::log_retry_result(outcome.is_ok());
             let auto_copy = state.source == crate::ocr::result_state::Source::Selection
                 && Config::load().selection_translate.auto_copy_result;
             let copy_text = match (&outcome, auto_copy) {

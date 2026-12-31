@@ -92,6 +92,7 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         OcrErrorResponseTooLarge => "翻譯回應過大",
         OcrErrorEmptyTranslation => "譯文為空",
         OcrErrorNetwork => "網路要求失敗",
+        OcrErrorTls => "TLS 握手失敗，請檢查網路、代理或系統時間",
         OcrErrorHttp => "翻譯服務傳回錯誤",
         OcrNativeImageTitle => "原生圖片翻譯",
         OcrNativeImageHint => "圖片將由 Index-Translate 直接翻譯，不經過本機 OCR",
@@ -99,6 +100,14 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         OcrImageUploadConfirm => "原生圖片翻譯會將目前截圖上傳至 {url}。是否繼續？",
         OcrErrorRateLimited => "請求過於頻繁（HTTP 429），請稍後重試",
         OcrErrorServer => "翻譯服務暫時無法使用（HTTP 5xx）",
+        OcrErrorGoogleVerify => "Google 翻譯需要人工驗證",
+        OcrErrorGoogleVerifyHint => {
+            "Google 偵測到目前網路有異常流量，暫時無法提供翻譯服務。請在瀏覽器中完成驗證，然後返回 AirSnip 重新嘗試。"
+        }
+        OcrErrorGoogleVerifyStill => {
+            "瀏覽器驗證未能恢復 AirSnip 的翻譯請求。Google 可能仍在限制目前網路或程式工作階段。"
+        }
+        OcrErrorRateLimitVerifyHint => "請求過於頻繁，請稍後重試，或檢查瀏覽器中是否需要驗證。",
         OcrFieldImageMode => "目前服務不支援原生圖片翻譯",
         OcrErrorConfig => "翻譯設定無效",
         OcrClose => "關閉",
@@ -140,6 +149,10 @@ pub(in crate::i18n) fn overlay(k: crate::i18n::OverlayKey) -> &'static str {
         OcrRetranslate => "重新翻譯",
         OcrTranslationSettings => "翻譯設定",
         OcrCopyTranslation => "複製譯文",
+        OcrGoogleOpenBrowser => "開啟瀏覽器驗證",
+        OcrGoogleRetry => "驗證完成，重新嘗試",
+        OcrToastBrowserOpened => "已在瀏覽器開啟驗證頁面",
+        OcrToastBrowserFailed => "無法開啟瀏覽器，請手動前往 google.com/sorry",
         OcrEdited => "已編輯",
         OcrTranslateHint => "點擊「翻譯」查看譯文",
         OcrResultWindowTitle => "AirSnip 辨識與翻譯",

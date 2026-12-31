@@ -177,6 +177,10 @@ pub struct TranslationSettings {
     /// 截图翻译模式：仅 Index-Translate 支持原生图片翻译；旧配置缺省为本地 OCR + 文本。
     #[serde(deserialize_with = "ScreenshotTranslateMode::deserialize")]
     pub screenshot_mode: ScreenshotTranslateMode,
+    /// Google 人机验证（ADR 0079）：识别到 `/sorry` 拦截时展示专门提示。
+    pub google_verify_hint: bool,
+    /// Google 人机验证（ADR 0079）：允许打开系统浏览器并在验证后手动重试（实验性）。
+    pub google_verify_recovery: bool,
 }
 
 impl Default for TranslationSettings {
@@ -193,6 +197,8 @@ impl Default for TranslationSettings {
             request_template: String::new(),
             response_pointer: String::new(),
             screenshot_mode: ScreenshotTranslateMode::OcrText,
+            google_verify_hint: true,
+            google_verify_recovery: true,
         }
     }
 }
