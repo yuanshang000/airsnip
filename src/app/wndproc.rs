@@ -130,7 +130,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             ) {
                 if let Some(app) = app_from(hwnd) {
                     app.restore_tray();
-                    // 语音输入（ADR 0072）：休眠唤醒放弃当前轮，停止麦克风
+                    // 语音输入（ADR 0080）：休眠唤醒放弃当前轮，停止麦克风
                     if let Some(s) = &app.speech {
                         s.power_resume();
                     }
@@ -176,7 +176,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             LRESULT(0)
         }
         crate::speech::WM_SPEECH_FATAL => {
-            // 语音服务初始化/恢复失败（ADR 0072）：明确提示，不静默失败
+            // 语音服务初始化失败（ADR 0080）：明确提示，不静默失败
             if let Some(text) = crate::speech::take_fatal() {
                 crate::app::message_box(Some(hwnd), &text, MB_OK | MB_ICONWARNING);
             }

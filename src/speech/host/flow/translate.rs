@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 语音翻译（ADR 0072）：识别结束后在线翻译，再把译文走与语音输入相同的提交出口
+//! 语音翻译（ADR 0080）：识别结束后在线翻译，再把译文走与语音输入相同的提交出口
 //! （光标处输入 / 无焦点悬浮窗 / 剪贴板），不打开 OCR 结果窗口。
 
 use std::sync::atomic::{AtomicU64, Ordering};

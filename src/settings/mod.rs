@@ -126,7 +126,7 @@ pub struct Config {
     pub skipped_version: Option<String>,
     /// OCR 组件与翻译端点配置；凭据由 DPAPI 单独保存。
     pub ocr: OcrSettings,
-    /// 语音输入（ADR 0072）：默认关闭；开启前需用户确认在线识别与麦克风隐私说明。
+    /// 语音输入（ADR 0080）：默认关闭；开启前需用户确认在线识别与麦克风隐私说明。
     pub speech: crate::speech::SpeechSettings,
     /// 全局划词翻译（ADR 0074）：选中文字后在旁边显示小蓝点，点击才翻译。
     pub selection_translate: SelectionTranslateSettings,

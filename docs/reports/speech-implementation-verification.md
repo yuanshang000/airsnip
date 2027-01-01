@@ -1,5 +1,7 @@
 # AirSnip 语音输入（Phases 1–5）实现与验收报告
 
+> 历史报告：本文记录的是 ADR 0072「WebView2 + Web Speech API」实现。语音引擎已在 ADR 0080 中替换为原生 WASAPI + vivo 在线 ASR，当前实现与验收见 `docs/reports/speech-vivo-migration-report.md` 与 `docs/reports/speech-vivo-memory-report.md`。
+
 - 日期：2026-12-31
 - 分支：`kettu/verify-webview2-speech-feasibility`（工作区改动，未提交）
 - 规格依据：《AirSnip 语音输入功能开发说明书》；架构决策见 ADR 0072；Phase 0 可行性见 `docs/reports/speech-webview2-feasibility.md`

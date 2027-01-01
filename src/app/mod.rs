@@ -114,7 +114,7 @@ pub struct App {
     pub tray_retry: u8,
     /// 正在被编辑的贴图（ADR 0028）：完成后写回；取消 / 复制 / 保存后恢复显示。
     pub pin_edit_target: Option<HWND>,
-    /// 语音输入服务（ADR 0072）：仅在用户启用并同意隐私说明后存在。
+    /// 语音输入服务（ADR 0080）：仅在用户启用并同意隐私说明后存在。
     pub speech: Option<crate::speech::Speech>,
 }
 
@@ -180,7 +180,7 @@ pub fn run() -> i32 {
     }
     app.ensure_tray();
     app.maybe_warn_no_modifier_clash();
-    // 语音输入（ADR 0072）：先确认隐私/启动常驻宿主，再按最终配置注册热键
+    // 语音输入（ADR 0080）：先确认隐私/启动常驻宿主，再按最终配置注册热键
     app.sync_speech();
     app.register_hotkeys();
     // 鼠标键热键（SYS-2，ADR 0019）：RegisterHotKey 不支持，改订阅 Raw Input
@@ -212,7 +212,7 @@ pub fn run() -> i32 {
     // 窗口随 WM_CLOSE 销毁（WM_DESTROY → PostQuitMessage 退出循环），这时
     // 不能再经 GetWindowLongPtrW 取回 Box（句柄已无效，返回值不可靠），
     // 直接用局部变量恢复 Box 并移除托盘图标。
-    // 语音输入（ADR 0072）：应用退出时完整释放 WebView2 进程组并等待宿主线程结束
+    // 语音输入（ADR 0080）：应用退出时取消识别会话、释放麦克风与网络连接并等待宿主线程结束
     if let Some(s) = app.speech.take() {
         s.shutdown();
     }

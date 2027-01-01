@@ -60,12 +60,13 @@
 - 设置 →「划词翻译」可调开关、圆点大小 / 颜色、自动隐藏时间、文本长度限制、目标语言、结果置顶 / 自动复制与排除进程；配置项为 `[selection_translate]`
 
 ### 语音输入
-- 常驻 WebView2 + Web Speech API，默认**按一下开始、再按一下停止**（切换式）
+- 纯 Rust 原生引擎：WASAPI 麦克风采集 + vivo 在线语音识别（WebSocket），不再依赖 WebView2 / Web Speech API，也不常驻浏览器或音频设备
+- 默认**按一下开始、再按一下停止**（切换式）
 - 默认快捷键 `右 Alt`，可改为组合键或单个纯修饰键（例如右 `Alt`）
 - 识别结果通过 `SendInput` 写入当前焦点应用；无可用焦点时可显示无焦点悬浮窗或复制到剪贴板
 - 语音翻译在翻译 Provider 为 Google GTX 且请求失败时，自动改用 Bilibili Index-Translate 默认配置重试一次（不带 API Key）；其它 Provider 保持原样
-- 首次启用会显示隐私说明并需用户确认；识别期间才采集麦克风，再按一下停止
-- 需要系统 WebView2 Runtime（Windows 11 通常自带）
+- 首次启用会显示隐私说明并需用户确认；联网时音频发送至 vivo 在线语音识别服务，仅在识别期间才采集麦克风，再按一下停止
+- 可选配置：`[speech] input_device` 指定输入设备，`[speech.vivo]` 调整标点、中文数字转换与超时（默认即可用）
 
 ### 设置与体验
 - 自绘设置面板，支持浅色 / 深色主题、跟随系统、界面缩放
@@ -81,7 +82,7 @@
 - **OCR**：组件下载由用户主动点击触发；安装后识别在本地运行，模型不联网上传图片。OCR 组件包不在本仓库内，需要单独安装。
 - **翻译**：仅在用户主动触发翻译时发送文本；若使用 Index-Translate 原生图片翻译，每次上传截图前都会弹窗确认并明确显示目标地址，拒绝或取消不会发送图片。不同 Provider 的隐私策略请以对应服务为准。
 - **划词翻译**：选中文本时不会自动发送；只有点击小圆点后才把选中文本发给所选翻译服务。密码框与排除进程不采集，默认不读写剪贴板；日志不记录选中文本或译文。
-- **语音输入**：使用在线语音识别服务。启用后需要联网，**音频会发送至第三方在线识别服务，并非离线识别**；该功能默认关闭，首次启用需确认。
+- **语音输入**：使用 vivo 在线语音识别服务。启用后需要联网，**音频会发送至 vivo 在线语音识别服务，并非离线或本地识别**；该功能默认关闭，首次启用需确认。日志不记录完整音频内容或识别文本。
 - 截图、翻译 API Key 等敏感内容不会写入日志；长截图日志默认写入 `%TEMP%\airsnip\`，可随时删除。
 
 ## 下载与安装
@@ -102,7 +103,7 @@
 
 - Windows 10 及以上，64 位（x64）
 - Windows 7 / 8 / 8.1 无法运行：程序静态导入了 Windows 10 之前不存在的系统 API（`WaitOnAddress`、`GetDpiForMonitor`、`GetDpiForWindow`）
-- 语音输入需要 WebView2 Runtime
+- 语音输入需要可用的 Windows 麦克风（WASAPI）与网络连接，不再需要 WebView2 Runtime
 
 ### 安装与运行
 
@@ -186,7 +187,7 @@ OCR 组件需要单独安装，且按 exe 所在目录存放（便携模式）�
 <details>
 <summary><strong>开启语音输入后内存变高？</strong></summary>
 
-语音输入会常驻一个 WebView2 进程组。默认关闭时完全不会初始化；开启后进程组私有工作集约 50–55 MB，识别期间和空闲时的具体数据见 `docs/adr/0072-resident-speech-input-webview2.md`。
+语音输入不再常驻 WebView2 进程组：默认关闭时完全不启动语音宿主；开启后空闲只保留极轻的宿主线程，不占用麦克风或网络，识别时才临时打开麦克风与 WebSocket 连接。实测数据见 `docs/reports/speech-vivo-memory-report.md`。
 </details>
 
 <details>
@@ -229,7 +230,7 @@ pwsh scripts/package.ps1       # 打包到 dist\
 pwsh scripts/gen-latest-json.ps1 -Notes "更新说明"  # 生成并签名 latest.json
 ```
 
-技术栈：Rust 1.98（edition 2024）、windows-rs 0.62、tiny-skia 0.12、DirectWrite、serde / toml、png / jpeg-encoder / image-webp、webview2-com 0.39.1。MSVC 运行时静态链接，exe 不依赖 VC++ Redistributable。
+技术栈：Rust 1.98（edition 2024）、windows-rs 0.62、tiny-skia 0.12、DirectWrite、serde / toml、png / jpeg-encoder / image-webp、cpal 0.18（WASAPI）、tungstenite 0.30 + native-tls（WebSocket / Schannel）。MSVC 运行时静态链接，exe 不依赖 VC++ Redistributable。
 
 详细文档：
 

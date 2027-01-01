@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 语音热键监听（ADR 0072）：切换式热键（按一下开始、再按一下停止）。
+//! 语音热键监听（ADR 0080）：切换式热键（按一下开始、再按一下停止）。
 //! 普通组合键 / 单键走主线程 `RegisterHotKey`（同时做冲突检测）；
 //! 纯修饰键（如右 Alt）与纯修饰键组合（如 Alt+Shift）无法注册为系统热键，
 //! 由这里的低级键盘钩子事件驱动监听按下，只观察不吞键、不改输入，空闲时无轮询、无定时器。
@@ -36,7 +36,7 @@ pub(super) unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wparam: WPA
         TRANSLATE_PENDING.store(true, Ordering::Release);
         return LRESULT(0);
     }
-    if msg == WM_SPEECH_TRANSLATED {
+    if msg == WM_SPEECH_TRANSLATED || msg == crate::speech::session::worker::WM_SPEECH_EVENT {
         return LRESULT(0);
     }
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }

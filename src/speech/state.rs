@@ -1,26 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 语音输入状态机（ADR 0072）：`Disabled → Initializing → Ready → Starting → Listening → Stopping`，
-//! 异常 `Recovering → Ready / Failed`。只负责状态与会话编号，不碰 WebView2 / 窗口。
+//! 语音输入状态机（ADR 0080）：
+//! `Disabled → Initializing → Ready → Connecting → Listening → Stopping → Finalizing → Ready`，
+//! 初始化失败进入 `Failed`。只负责状态与会话编号，不碰音频、网络和窗口。
 
-/// 语音状态（规格强制八态）。
+/// 语音状态（规格强制八态，移除 WebView2 专属的 Recovering）。
+#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum State {
     Disabled,
     Initializing,
     Ready,
-    Starting,
+    Connecting,
     Listening,
     Stopping,
-    Recovering,
+    Finalizing,
     Failed,
 }
 
-/// 一轮 `onend` 的归属结果。
+/// 一轮识别结束的归属结果。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Ended {
     pub session: u64,
-    /// 是否由用户松开热键（STOP）正常结束；`false` 表示服务自行结束/异常。
-    pub stopped: bool,
+    /// 是否由用户再按一次热键触发停止（进入 Stopping/Finalizing）；`false` 表示服务自行结束/异常。
+    pub user_stopped: bool,
 }
 
 /// 状态机本体。
@@ -32,7 +34,7 @@ pub struct Machine {
 }
 
 impl Machine {
-    /// 新实例：进入 `Initializing`（随后等待页面 READY）。
+    /// 新实例：进入 `Initializing`（原生引擎随后立即 Ready）。
     pub fn new() -> Self {
         Self {
             state: State::Initializing,
@@ -50,9 +52,8 @@ impl Machine {
         self.session
     }
 
-    /// 页面 READY（首次初始化或恢复完成）或恢复成功 → Ready。
     pub fn mark_ready(&mut self) -> bool {
-        if matches!(self.state, State::Initializing | State::Recovering) {
+        if self.state == State::Initializing {
             self.state = State::Ready;
             self.session = 0;
             true
@@ -61,9 +62,9 @@ impl Machine {
         }
     }
 
-    /// 初始化 / 恢复失败 → Failed。
+    #[allow(dead_code)]
     pub fn mark_failed(&mut self) -> bool {
-        if matches!(self.state, State::Initializing | State::Recovering) {
+        if self.state == State::Initializing {
             self.state = State::Failed;
             self.session = 0;
             true
@@ -72,23 +73,22 @@ impl Machine {
         }
     }
 
-    /// 热键按下：只有 Ready 接受；分配递增会话号并进入 Starting。
-    /// 其它状态（含 Starting/Listening/Stopping/Recovering/Failed）一律忽略，不重复开始。
+    /// 热键按下：只有 Ready 接受；分配递增会话号并进入 Connecting。
     pub fn hotkey_down(&mut self) -> Option<u64> {
         if self.state != State::Ready {
             return None;
         }
         self.next_session += 1;
         self.session = self.next_session;
-        self.state = State::Starting;
+        self.state = State::Connecting;
         Some(self.session)
     }
 
-    /// 热键松开：Starting / Listening → Stopping，返回需停止的会话号。
-    /// Stopping 保持等待当前轮结束，不重复发送；其它状态忽略。
+    /// 再次按热键停止：Connecting / Listening → Stopping，返回需停止的会话号。
+    /// Stopping / Finalizing 重复停止安全忽略；其它状态忽略。
     pub fn hotkey_up(&mut self) -> Option<u64> {
         match self.state {
-            State::Starting | State::Listening => {
+            State::Connecting | State::Listening => {
                 self.state = State::Stopping;
                 Some(self.session)
             }
@@ -96,9 +96,9 @@ impl Machine {
         }
     }
 
-    /// 页面 `onstart`：Starting → Listening；Stopping 保持 Stopping（用户已再按停止）。
-    pub fn js_started(&mut self) -> bool {
-        if self.state == State::Starting && self.session != 0 {
+    /// 服务端确认 started：Connecting → Listening；已进入 Stopping 时保持 Stopping。
+    pub fn started(&mut self) -> bool {
+        if self.state == State::Connecting && self.session != 0 {
             self.state = State::Listening;
             true
         } else {
@@ -106,27 +106,40 @@ impl Machine {
         }
     }
 
-    /// 页面 `onend`：当前会话结束，回到 Ready 并释放会话号。
-    /// 只有 Starting / Listening / Stopping 且存在活动会话时接受。
-    pub fn js_end(&mut self) -> Option<Ended> {
+    /// 采集已停止且 `--end--` 已发送：Stopping → Finalizing，等待 `data.is_last`。
+    pub fn begin_finalizing(&mut self) -> bool {
+        if self.state == State::Stopping && self.session != 0 {
+            self.state = State::Finalizing;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// 工作线程结束当前会话，回到 Ready 并释放会话号。
+    /// 只有存在活动会话且仍处于活动状态时接受。
+    pub fn end(&mut self) -> Option<Ended> {
         if self.session == 0 {
             return None;
         }
-        if !matches!(self.state, State::Starting | State::Listening | State::Stopping) {
+        if !matches!(
+            self.state,
+            State::Connecting | State::Listening | State::Stopping | State::Finalizing
+        ) {
             return None;
         }
         let ended = Ended {
             session: self.session,
-            stopped: self.state == State::Stopping,
+            user_stopped: matches!(self.state, State::Stopping | State::Finalizing),
         };
         self.session = 0;
         self.state = State::Ready;
         Some(ended)
     }
 
-    /// 超时 / 电源恢复等主动放弃当前轮：回到 Ready（不提交），返回被放弃的会话号。
+    /// 超时 / 休眠唤醒 / 强制取消：回到 Ready（不提交），返回被放弃的会话号。
     pub fn abort_to_ready(&mut self) -> Option<u64> {
-        if self.session == 0 || !matches!(self.state, State::Starting | State::Listening | State::Stopping) {
+        if !self.busy() {
             return None;
         }
         let s = self.session;
@@ -135,27 +148,18 @@ impl Machine {
         Some(s)
     }
 
-    /// WebView2 崩溃 / ProcessFailed：进入 Recovering 并清空当前会话；
-    /// 返回 true 表示当时有活动会话（其最终文本必须丢弃）。
-    pub fn begin_recovery(&mut self) -> bool {
-        if matches!(self.state, State::Disabled | State::Failed | State::Recovering) {
-            return false;
-        }
-        let had_session = self.session != 0;
-        self.session = 0;
-        self.state = State::Recovering;
-        had_session
-    }
-
     /// 关闭语音功能 → Disabled。
     pub fn disable(&mut self) {
         self.state = State::Disabled;
         self.session = 0;
     }
 
-    /// 超时判断用：当前是否处于占线状态。
+    /// 当前是否处于占线状态。
     pub fn busy(&self) -> bool {
-        matches!(self.state, State::Starting | State::Listening | State::Stopping)
+        matches!(
+            self.state,
+            State::Connecting | State::Listening | State::Stopping | State::Finalizing
+        )
     }
 }
 
@@ -176,89 +180,108 @@ mod tests {
         assert!(m.hotkey_down().is_none(), "初始化完成前不得开始");
         assert!(m.mark_ready());
         let s1 = m.hotkey_down().expect("Ready 应接受开始");
-        assert_eq!((m.state(), m.session_id()), (State::Starting, s1));
-        assert!(m.hotkey_down().is_none(), "Starting 中不重复开始");
-        assert!(m.js_started());
+        assert_eq!((m.state(), m.session_id()), (State::Connecting, s1));
+        assert!(m.hotkey_down().is_none(), "Connecting 中不重复开始");
+        assert!(m.started());
         assert_eq!(m.state(), State::Listening);
         assert_eq!(m.hotkey_up(), Some(s1));
         assert_eq!(m.state(), State::Stopping);
-        let e = m.js_end().expect("onend 应结束当前会话");
+        assert!(m.begin_finalizing());
+        assert_eq!(m.state(), State::Finalizing);
+        let e = m.end().expect("结束事件应关闭当前会话");
         assert_eq!(
             e,
             Ended {
                 session: s1,
-                stopped: true
+                user_stopped: true
             }
         );
         assert_eq!((m.state(), m.session_id()), (State::Ready, 0));
-        // 第二轮复用同一实例，会话号递增
         let s2 = m.hotkey_down().unwrap();
         assert!(s2 > s1);
         assert_eq!(m.hotkey_up(), Some(s2));
-        assert_eq!(m.js_end().unwrap().session, s2);
+        assert_eq!(m.end().unwrap().session, s2);
     }
 
     #[test]
-    fn release_before_onstart_still_stops_when_end_arrives() {
+    fn stop_before_started_stays_stopping_then_finalizes() {
         let mut m = Machine::new();
         m.mark_ready();
         let s = m.hotkey_down().unwrap();
-        assert_eq!(m.hotkey_up(), Some(s), "Starting 时再按停止也要进入 Stopping");
+        assert_eq!(m.hotkey_up(), Some(s), "Connecting 时再按停止也要进入 Stopping");
         assert_eq!(m.state(), State::Stopping);
-        assert!(!m.js_started(), "已进入 Stopping 时迟到的 onstart 不改变状态");
-        let e = m.js_end().unwrap();
+        assert!(!m.started(), "已进入 Stopping 时迟到的 started 不改变状态");
+        assert!(m.begin_finalizing());
+        let e = m.end().unwrap();
         assert_eq!(
             e,
             Ended {
                 session: s,
-                stopped: true
+                user_stopped: true
             }
         );
         assert_eq!(m.state(), State::Ready);
     }
 
     #[test]
-    fn stopping_ignores_second_release_and_starts() {
+    fn stopping_and_finalizing_ignore_repeat_stop_and_new_start() {
         let mut m = Machine::new();
         m.mark_ready();
         let s = m.hotkey_down().unwrap();
-        assert!(m.js_started());
+        assert!(m.started());
         assert_eq!(m.hotkey_up(), Some(s));
-        assert!(m.hotkey_up().is_none(), "Stopping 重复停止不重复发送 STOP");
+        assert!(m.hotkey_up().is_none(), "Stopping 重复停止安全忽略");
         assert!(m.hotkey_down().is_none(), "Stopping 拒绝新任务");
-        assert!(m.js_end().is_some());
+        assert!(m.begin_finalizing());
+        assert!(m.hotkey_up().is_none(), "Finalizing 重复停止安全忽略");
+        assert!(m.hotkey_down().is_none(), "Finalizing 拒绝新任务");
+        assert!(m.end().is_some());
     }
 
     #[test]
-    fn unexpected_end_from_listening_is_not_flagged_stopped() {
+    fn unexpected_server_end_is_not_flagged_user_stopped() {
         let mut m = Machine::new();
         m.mark_ready();
         let s = m.hotkey_down().unwrap();
-        m.js_started();
-        let e = m.js_end().unwrap();
+        m.started();
+        let e = m.end().unwrap();
         assert_eq!(
             e,
             Ended {
                 session: s,
-                stopped: false
+                user_stopped: false
             }
         );
         assert_eq!(m.state(), State::Ready);
     }
 
     #[test]
-    fn crash_during_active_session_enters_recovering_and_drops_session() {
-        let mut m = Machine::new();
-        m.mark_ready();
-        let s = m.hotkey_down().unwrap();
-        m.js_started();
-        assert!(m.begin_recovery(), "崩溃时有活动会话");
-        assert_eq!((m.state(), m.session_id()), (State::Recovering, 0));
-        assert!(m.hotkey_down().is_none(), "Recovering 拒绝新任务");
-        assert!(m.js_end().is_none(), "旧会话的 END 被丢弃");
-        assert!(m.mark_ready(), "恢复成功");
-        assert_eq!(m.state(), State::Ready);
-        assert!(m.hotkey_down().unwrap() > s);
+    fn abort_discards_current_round_from_any_busy_state() {
+        for state in [State::Connecting, State::Listening, State::Stopping, State::Finalizing] {
+            let mut m = Machine::new();
+            m.mark_ready();
+            let s = m.hotkey_down().unwrap();
+            match state {
+                State::Connecting => {}
+                State::Listening => {
+                    m.started();
+                }
+                State::Stopping => {
+                    m.started();
+                    m.hotkey_up();
+                }
+                State::Finalizing => {
+                    m.started();
+                    m.hotkey_up();
+                    m.begin_finalizing();
+                }
+                _ => unreachable!(),
+            }
+            assert_eq!(m.state(), state);
+            assert_eq!(m.abort_to_ready(), Some(s));
+            assert_eq!((m.state(), m.session_id()), (State::Ready, 0));
+            assert!(m.end().is_none(), "旧会话的结束事件必须被丢弃");
+        }
     }
 
     #[test]
@@ -270,17 +293,7 @@ mod tests {
         assert!(m.hotkey_down().is_none());
         m.disable();
         assert_eq!(m.state(), State::Disabled);
-        assert!(!m.begin_recovery(), "Disabled 不进入恢复");
-    }
-
-    #[test]
-    fn abort_discards_current_round() {
-        let mut m = Machine::new();
-        m.mark_ready();
-        let s = m.hotkey_down().unwrap();
-        m.js_started();
-        assert_eq!(m.abort_to_ready(), Some(s));
-        assert_eq!((m.state(), m.session_id()), (State::Ready, 0));
-        assert!(m.js_end().is_none());
+        assert!(!m.mark_ready());
+        assert!(m.abort_to_ready().is_none());
     }
 }

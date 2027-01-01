@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 语音原生浮窗的分层上屏辅助（ADR 0072）：tiny-skia 预乘 RGBA → DIB BGRA →
+//! 语音原生浮窗的分层上屏辅助（ADR 0080）：tiny-skia 预乘 RGBA → DIB BGRA →
 //! `UpdateLayeredWindow`。仅语音线程使用，不抢焦点、不常驻分层合成以外的绘制。
 
 use tiny_skia::Pixmap;

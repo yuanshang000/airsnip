@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 结果悬浮窗的布局与绘制（ADR 0072）：tiny-skia 圆角卡片 + DirectWrite 文本，
+//! 结果悬浮窗的布局与绘制（ADR 0080）：tiny-skia 圆角卡片 + DirectWrite 文本，
 //! 仅状态变化 / 鼠标悬停 / 拖动时重绘。
 
 use windows::Win32::Foundation::{POINT, RECT};

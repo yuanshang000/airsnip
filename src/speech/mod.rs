@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 常驻式语音输入模块（ADR 0072）：WebView2 单实例宿主位于独立 STA 线程，
-//! 主程序只通过本模块的 `Speech` 句柄发送热键/配置/退出命令；语音识别不常驻，
-//! 仅在用户按一下快捷键开始识别期间采集麦克风，再按一下停止。
+//! 常驻式语音输入模块（ADR 0080）：独立 STA 宿主线程只负责热键、状态窗/结果窗与超时兜底；
+//! 每次识别在会话工作线程内完成原生 WASAPI 采集与 vivo 在线 ASR WebSocket 通信，不常驻浏览器、
+//! 不常驻音频设备；仅在用户按一下快捷键开始识别期间采集麦克风，再按一下停止。
 
+pub mod asr;
+pub mod audio;
 pub mod config;
 mod diag;
 mod host;
 mod input;
-mod ipc;
 mod layered;
-mod process;
-mod resources;
 mod result;
+pub mod session;
 mod state;
 mod status;
-mod webview;
 
 pub use config::{SpeechLanguage, SpeechMode, SpeechSettings};
 
@@ -62,7 +61,7 @@ pub(super) struct StartupInfo {
     pub thread_id: u32,
 }
 
-/// 语音服务句柄（主线程持有）。`Drop` 会等待宿主线程完全释放 WebView2 后再返回。
+/// 语音服务句柄（主线程持有）。`Drop` 会等待宿主线程停止当前识别、释放麦克风与网络连接后再返回。
 pub struct Speech {
     tx: Sender<Cmd>,
     tid: u32,
@@ -70,7 +69,7 @@ pub struct Speech {
 }
 
 impl Speech {
-    /// 启动唯一宿主线程（Environment / Controller / 页面随后在其内部创建）。
+    /// 启动唯一宿主线程（常驻空壳，不创建任何浏览器或音频设备）。
     pub fn start(
         main_hwnd: HWND,
         hinstance: windows::Win32::Foundation::HINSTANCE,
@@ -136,7 +135,7 @@ impl Speech {
         self.post(Cmd::PowerResume);
     }
 
-    /// 显式关闭：通知宿主释放 WebView2 并等待线程结束（退出路径）。
+    /// 显式关闭：通知宿主取消/结束当前会话并等待线程结束（退出路径）。
     pub fn shutdown(mut self) {
         self.post(Cmd::Shutdown);
         if let Some(h) = self.handle.take() {

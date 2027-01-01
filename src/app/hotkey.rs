@@ -30,7 +30,7 @@ impl App {
             A::HotkeyNameCapture.text(),
         );
         self.register_one(ID_HOTKEY_PIN, hk.pin_key, hk.pin_modifiers, A::HotkeyNamePin.text());
-        // 语音输入（ADR 0072）：仅在启用且同意隐私说明后占用热键；按一下开始 / 再按停止。
+        // 语音输入（ADR 0080）：仅在启用且同意隐私说明后占用热键；按一下开始 / 再按停止。
         // 纯修饰键（如右 Alt）无法用 RegisterHotKey 注册，由语音线程低级键盘钩子处理。
         if self.config.speech.active() && !crate::settings::hotkey::is_modifier_key(hk.speech_key) {
             let name = crate::i18n::SpeechKey::HotkeySpeech.text();

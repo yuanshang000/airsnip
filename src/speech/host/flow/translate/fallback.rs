@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 语音翻译 Provider 回退（ADR 0072 / ADR 0075）：当前 Provider 为内置 Google GTX 时，
+//! 语音翻译 Provider 回退（ADR 0080 / ADR 0075）：当前 Provider 为内置 Google GTX 时，
 //! 若请求失败（网络、超时、HTTP、解析或空译文）自动改用 Bilibili Index-Translate 默认配置
 //! 重试一次。仅作用于语音翻译链路，不改变 OCR / 划词翻译的 Provider 行为；回退请求使用
 //! 官方默认地址与模型、不携带任何 API Key，不记录原文、译文或响应内容。

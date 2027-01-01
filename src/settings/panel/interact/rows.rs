@@ -90,7 +90,7 @@ impl Panel {
                 self.config.color_picker = !self.config.color_picker;
                 self.config_dirty = true;
             }
-            // 语音输入开关（ADR 0072）：开启前先做在线识别与麦克风隐私确认，
+            // 语音输入开关（ADR 0080）：开启前先做在线识别与麦克风隐私确认，
             // 未确认不得启用；关闭随时允许。
             RowId::SpeechEnable => {
                 self.end_capture();

@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 宿主生命周期（ADR 0072）：宿主窗口/状态窗/结果窗创建与线程退出时的完整释放。
+//! 宿主生命周期（ADR 0080）：宿主窗口 / 状态窗 / 结果窗创建与线程退出时的完整释放。
+//! 退出时取消并回收识别工作线程（含麦克风与 WebSocket），不保留任何子进程或残留线程。
 
-use std::cell::RefCell;
-use std::rc::Rc;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, sync_channel};
 
-use windows::Win32::Foundation::{HINSTANCE, HWND, POINT};
+use windows::Win32::Foundation::{HINSTANCE, POINT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
 
 use super::super::diag;
-use super::super::ipc::SessionLog;
 use super::super::result::ResultWindow;
+use super::super::session::SessionData;
+use super::super::session::worker::{SessionWorker, WorkerEvent};
 use super::super::state::Machine;
 use super::super::status::StatusWindow;
-use super::super::webview::EventQueue;
 use super::super::{Cmd, SpeechSettings};
 use super::{HOST_CLASS, Host, hook};
 
 pub(super) fn new(
     rx: Receiver<Cmd>,
-    main_hwnd: HWND,
     hinstance: HINSTANCE,
     cfg: SpeechSettings,
     key: u32,
@@ -42,8 +40,7 @@ pub(super) fn new(
         } else {
             crate::app::work_area_at(0, 0)
         };
-        // 宿主窗口创建后从不调用 ShowWindow（保持隐藏）；控制器保持可见标志
-        // （Phase 0 实测：隐藏宿主 + 可见控制器时识别正常，控制器不可见时 start 会静默失败）。
+        // 宿主窗口仅用于接收热键钩子/工作线程消息，从不显示。
         let hwnd = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
             HOST_CLASS,
@@ -61,17 +58,18 @@ pub(super) fn new(
         .ok()?;
         (hwnd, StatusWindow::create(hinstance), ResultWindow::create(hinstance))
     };
-    let queue: EventQueue = Rc::new(RefCell::new(Vec::new()));
     let hook = hook::install(hwnd, hinstance, key, translate_key, translate_mods);
     if hook.is_none() {
         diag::log("hook", "install_failed");
     }
+    let (events_tx, events_rx) = sync_channel::<WorkerEvent>(64);
     Some(Host {
         hwnd,
-        main_hwnd,
         rx,
-        queue,
-        webview: None,
+        events_rx,
+        events_tx,
+        worker: None,
+        retired: Vec::new(),
         machine: Machine::new(),
         cfg,
         hotkey_key: key,
@@ -80,20 +78,27 @@ pub(super) fn new(
         translate_mods,
         active_translate: false,
         translation_gen: 0,
-        session: SessionLog::new(),
+        session: SessionData::new(),
         error_for_session: None,
         discard_current: false,
         target: None,
         status,
         result,
         hook,
-        stage_since: None,
         watchdog_since: None,
         deadline_at: None,
-        recovery_at: None,
-        recovery_count: 0,
         shutting_down: false,
     })
+}
+
+/// 取消并等待一个工作线程；边等边清空事件通道，避免发送端阻塞在已满队列上。
+fn cancel_and_join(host: &Host, worker: &mut SessionWorker) {
+    worker.cancel();
+    while !worker.is_finished() {
+        while host.events_rx.try_recv().is_ok() {}
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    worker.join();
 }
 
 pub(super) fn shutdown(host: &mut Host) {
@@ -106,14 +111,12 @@ pub(super) fn shutdown(host: &mut Host) {
     if let Some(s) = &host.status {
         s.hide();
     }
-    if let Some(wv) = host.webview.take() {
-        let pids = super::super::process::pids(wv.env());
-        let _ = wv.set_visible(false);
-        wv.close();
-        let gone = super::super::process::ensure_gone(&pids, 2000);
-        diag::log("release", &format!("pids={} gone={gone}", pids.len()));
+    if let Some(mut w) = host.worker.take() {
+        cancel_and_join(host, &mut w);
     }
-    super::super::process::log_snapshot("after_release", None);
+    for mut w in std::mem::take(&mut host.retired) {
+        cancel_and_join(host, &mut w);
+    }
     host.machine.disable();
     diag::log("state", "disabled");
     host.status = None;

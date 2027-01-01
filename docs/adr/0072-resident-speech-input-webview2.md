@@ -1,8 +1,8 @@
 # 0072 · 常驻式语音输入（WebView2 单实例 + Web Speech API）
 
-- 状态：已接受（实现中）
+- 状态：技术栈部分已被 ADR 0080 取代（交互、热键、结果窗与提交行为继续有效；WebView2 / Web Speech 已移除）
 - 日期：2026-12-31
-- 关联：Phase 0 报告 `docs/reports/speech-webview2-feasibility.md`、ADR 0069（外部组件与在线翻译边界）
+- 关联：Phase 0 报告 `docs/reports/speech-webview2-feasibility.md`、ADR 0069（外部组件与在线翻译边界）、ADR 0080（原生 WASAPI + vivo 在线 ASR）
 
 ## 背景
 
