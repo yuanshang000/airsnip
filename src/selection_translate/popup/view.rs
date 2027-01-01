@@ -39,7 +39,7 @@ pub(super) struct PopupView {
 
 impl PopupView {
     pub(super) fn build(st: &PopupState) -> Self {
-        let trans = if let Some(title) = &st.notice {
+        let mut trans = if let Some(title) = &st.notice {
             TransKind::Notice {
                 title: title.clone(),
                 detail: st.notice_detail.clone(),
@@ -55,7 +55,18 @@ impl PopupView {
                 }
             }
         };
-        let target_name = crate::translate::languages::display_name(&st.target_code);
+        if st.provider == crate::settings::ProviderKind::DoubaoIme {
+            match &mut trans {
+                TransKind::Error { title, .. } | TransKind::Notice { title, .. } => {
+                    let name = EK::TransProviderDoubao.text();
+                    if !title.contains(name) {
+                        *title = format!("{name}: {title}");
+                    }
+                }
+                _ => {}
+            }
+        }
+        let target_name = crate::translate::languages::display_for(st.provider, &st.target_code);
         let s = st.scale.max(0.5);
         let (ww, wh) = (st.work.2, st.work.3);
         let desired = (super::layout::WIDTH_DIP * s)
@@ -95,6 +106,7 @@ fn provider_label(provider: crate::settings::ProviderKind) -> String {
         P::GoogleGtx => EK::TransProviderGoogle.text(),
         P::BingWeb => EK::TransProviderBing.text(),
         P::IndexTranslate => EK::TransProviderIndex.text(),
+        P::DoubaoIme => EK::TransProviderDoubao.text(),
     }
     .to_string()
 }

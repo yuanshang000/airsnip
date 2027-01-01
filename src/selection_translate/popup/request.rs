@@ -29,6 +29,12 @@ fn field_reason(field: FieldError) -> &'static str {
     let key = match field {
         FieldError::BaseUrlNotHttps => OverlayKey::OcrFieldBaseUrl,
         FieldError::TargetLanguageEmpty => OverlayKey::OcrFieldTargetLanguage,
+        FieldError::UnsupportedSourceLanguage => {
+            return crate::i18n::ExtraSettingsKey::TransErrSourceUnsupported.text();
+        }
+        FieldError::UnsupportedTargetLanguage => {
+            return crate::i18n::ExtraSettingsKey::TransErrTargetUnsupported.text();
+        }
         FieldError::ModelEmpty | FieldError::ModelPlaceholderWithoutModel => OverlayKey::OcrFieldModel,
         FieldError::ApiKeyMissing | FieldError::ApiKeyPlaceholderWithoutKey => OverlayKey::OcrFieldApiKey,
         FieldError::TimeoutOutOfRange => OverlayKey::OcrFieldTimeout,

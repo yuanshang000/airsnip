@@ -41,7 +41,7 @@ pub(super) fn should_retranslate(
 /// 设置保存后：若翻译面板已打开且配置发生变化，只重新发起翻译（不重新识别）。
 pub(super) fn maybe_retranslate_on_settings_changed() {
     let should = {
-        let Ok(state) = shared().lock() else {
+        let Ok(mut state) = shared().lock() else {
             return;
         };
         let cfg = Config::load().ocr.translation;
@@ -59,6 +59,13 @@ pub(super) fn maybe_retranslate_on_settings_changed() {
                 .translation
                 .snapshot()
                 .is_some_and(|snap| snap.source_image.is_some());
+        if native_image && cfg.provider == crate::settings::ProviderKind::DoubaoIme && state.translation_requested {
+            if let Some(token) = state.token.take() {
+                token.cancel();
+            }
+            state.translation.fail(TranslateError::SourceTextRequired);
+            return;
+        }
         should_auto_retranslate(
             native_image,
             state.translation_requested,

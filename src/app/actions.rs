@@ -128,21 +128,21 @@ impl App {
     /// 同步语音输入服务（ADR 0080）：未启用/未同意时不创建任何宿主或音频设备；
     /// 已启用时保证唯一常驻宿主存在、匿名 user_id 已持久化，并推送最新配置与热键。
     pub fn sync_speech(&mut self) {
-        if self.config.speech.enabled && !self.config.speech.consent {
+        if self.config.speech.enabled && !self.config.speech.has_consent() {
             let ok = crate::app::confirm(
                 self.hwnd,
                 crate::i18n::SpeechKey::ConsentTitle.text(),
-                crate::i18n::SpeechKey::ConsentBody.text(),
+                self.config.speech.consent_body(),
             );
             if ok {
-                self.config.speech.consent = true;
+                self.config.speech.grant_consent();
             } else {
                 self.config.speech.enabled = false;
             }
             self.config.save();
         }
         let want = self.config.speech.active();
-        if want && self.config.speech.ensure_vivo_identity() {
+        if want && self.config.speech.ensure_identity() {
             self.config.save();
         }
         let key = self.config.hotkey.speech_key;

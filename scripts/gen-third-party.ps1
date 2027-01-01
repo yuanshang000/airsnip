@@ -61,6 +61,13 @@ $iconCount = @(Get-ChildItem (Join-Path $root "assets/icons/ui") -Recurse -Filte
 [void]$sb.AppendLine("- 许可：与项目本体一致，GPL-3.0-only。")
 [void]$sb.AppendLine()
 
+[void]$sb.AppendLine("## 原生 libopus（BSD-3-Clause）")
+[void]$sb.AppendLine()
+[void]$sb.AppendLine("语音识别豆包渠道通过 opus2 / libopus_sys 静态链接 libopus；以下保留随原生库分发的完整声明（来源：libopus COPYING，仓库副本 licenses/libopus-COPYING.txt）。")
+[void]$sb.AppendLine()
+[void]$sb.AppendLine((Get-Content -Raw (Join-Path $root "licenses/libopus-COPYING.txt")).TrimEnd())
+[void]$sb.AppendLine()
+
 $out = Join-Path $root "THIRD-PARTY.md"
 # 统一为 LF（.gitattributes 要求），避免 CRLF 干扰
 $text = $sb.ToString() -replace "`r`n", "`n"

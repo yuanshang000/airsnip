@@ -71,6 +71,7 @@ pub(super) fn new(
         worker: None,
         retired: Vec::new(),
         machine: Machine::new(),
+        session_cfg: cfg.clone(),
         cfg,
         hotkey_key: key,
         hotkey_mods: mods,
@@ -78,6 +79,8 @@ pub(super) fn new(
         translate_mods,
         active_translate: false,
         translation_gen: 0,
+        translation_token: None,
+        translation_provider: crate::settings::ProviderKind::default(),
         session: SessionData::new(),
         error_for_session: None,
         discard_current: false,
@@ -102,6 +105,10 @@ fn cancel_and_join(host: &Host, worker: &mut SessionWorker) {
 }
 
 pub(super) fn shutdown(host: &mut Host) {
+    if let Some(token) = host.translation_token.take() {
+        token.cancel();
+    }
+    host.translation_gen = 0;
     host.shutting_down = true;
     hook::uninstall(host.hwnd, host.hook.take());
     host.deadline_at = None;

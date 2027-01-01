@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 真下拉的数据层（OUT-2 / ADR 0041；issue #313 字体 / 颜色）：候选选项、当前索引与值、
-//! 写回配置、颜色行的色块与色名。列表几何、滚动、悬停 / 点击与绘制在 `super::select_list`。
-//! 点开一层列表 → 点选项生效 → 点列表外 / `Esc` 收起；展开期间点击**只**用于选项或收起，
-//! 绝不穿透到下层控件（`interact::on_click` 会先问 `on_list_click`）。
+//! 真下拉数据层（OUT-2 / DBT-003 / ADR 0041）：候选、当前值与写回；命中与绘制见 select_list。
 
 use std::borrow::Cow;
 
@@ -28,7 +25,7 @@ pub(super) const SWATCH_W: f32 = 14.0;
 pub(super) const SWATCH_GAP: f32 = 8.0;
 
 /// 下拉候选（顺序即列表顺序，索引用于写回）。
-pub(super) fn select_options(_panel: &Panel, id: RowId) -> Vec<Opt> {
+pub(super) fn select_options(panel: &Panel, id: RowId) -> Vec<Opt> {
     match id {
         RowId::QuickFormat => SaveFormat::ALL.iter().map(|f| Opt::Borrowed(f.title())).collect(),
         RowId::QuickOnExist => ExistingFile::ALL.iter().map(|e| Opt::Borrowed(e.title())).collect(),
@@ -51,18 +48,22 @@ pub(super) fn select_options(_panel: &Panel, id: RowId) -> Vec<Opt> {
             .collect(),
         // Provider / 截图翻译方式 / 目标语言：候选与写回见 `trans_select`
         RowId::TransProvider | RowId::TransImageMode | RowId::TransTargetLang => {
-            super::super::trans_select::options(id)
+            super::super::trans_select::options(panel, id)
                 .unwrap_or_default()
                 .into_iter()
                 .map(Opt::Borrowed)
                 .collect()
         }
-        RowId::SpeechTranslateLang => crate::translate::languages::names()
+        RowId::SpeechProvider => crate::speech::config::SpeechProvider::ALL
+            .iter()
+            .map(|provider| Opt::Borrowed(provider.name()))
+            .collect(),
+        RowId::SpeechTranslateLang => crate::translate::languages::names_for(panel.config.ocr.translation.provider)
             .iter()
             .copied()
             .map(Opt::Borrowed)
             .collect(),
-        RowId::SelTargetLang => crate::translate::languages::names()
+        RowId::SelTargetLang => crate::translate::languages::names_for(panel.config.ocr.translation.provider)
             .iter()
             .copied()
             .map(Opt::Borrowed)
@@ -174,11 +175,20 @@ pub(super) fn select_index(panel: &Panel, id: RowId) -> usize {
         RowId::TransProvider | RowId::TransImageMode | RowId::TransTargetLang => {
             super::super::trans_select::index(panel, id).unwrap_or(0)
         }
-        RowId::SpeechTranslateLang => crate::translate::languages::index_of(&panel.config.speech.translate_target)
-            .unwrap_or_else(|| crate::translate::languages::index_of("en").unwrap_or(0)),
-        RowId::SelTargetLang => {
-            crate::translate::languages::index_of(&panel.config.ocr.translation.target_language).unwrap_or(0)
-        }
+        RowId::SpeechProvider => crate::speech::config::SpeechProvider::ALL
+            .iter()
+            .position(|provider| *provider == panel.config.speech.provider)
+            .unwrap_or(0),
+        RowId::SpeechTranslateLang => crate::translate::languages::index_for(
+            panel.config.ocr.translation.provider,
+            &panel.config.speech.translate_target,
+        )
+        .unwrap_or(usize::MAX),
+        RowId::SelTargetLang => crate::translate::languages::index_for(
+            panel.config.ocr.translation.provider,
+            &panel.config.ocr.translation.target_language,
+        )
+        .unwrap_or(usize::MAX),
         RowId::SelButtonSize => BUTTON_SIZES
             .iter()
             .position(|n| *n == panel.config.selection_translate.button_size)
@@ -193,6 +203,20 @@ pub(super) fn select_index(panel: &Panel, id: RowId) -> usize {
 
 /// 当前值文字。
 pub(super) fn select_value(panel: &Panel, id: RowId) -> Opt {
+    if matches!(
+        id,
+        RowId::TransTargetLang | RowId::SelTargetLang | RowId::SpeechTranslateLang
+    ) {
+        let code = if id == RowId::SpeechTranslateLang {
+            &panel.config.speech.translate_target
+        } else {
+            &panel.config.ocr.translation.target_language
+        };
+        return Opt::Owned(crate::translate::languages::display_for(
+            panel.config.ocr.translation.provider,
+            code,
+        ));
+    }
     match id {
         // 字体：显示配置里的族名（即便系统里没装这个字体，不假装成列表第一项）
         RowId::WaterFont => Opt::Owned(panel.config.watermark.font_family()),
@@ -243,14 +267,23 @@ pub(super) fn apply_option(panel: &mut Panel, id: RowId, index: usize) {
                 return;
             }
         }
-        RowId::SpeechTranslateLang => match crate::translate::languages::LANGUAGES.get(index) {
-            Some(code) => panel.config.speech.translate_target = (*code).to_string(),
-            None => return,
-        },
-        RowId::SelTargetLang => match crate::translate::languages::LANGUAGES.get(index) {
-            Some(code) => panel.config.ocr.translation.target_language = (*code).to_string(),
-            None => return,
-        },
+        RowId::SpeechProvider => {
+            if !super::speech::apply_provider(panel, index) {
+                return;
+            }
+        }
+        RowId::SpeechTranslateLang => {
+            match crate::translate::languages::codes_for(panel.config.ocr.translation.provider).get(index) {
+                Some(code) => panel.config.speech.translate_target = (*code).to_string(),
+                None => return,
+            }
+        }
+        RowId::SelTargetLang => {
+            match crate::translate::languages::codes_for(panel.config.ocr.translation.provider).get(index) {
+                Some(code) => panel.config.ocr.translation.target_language = (*code).to_string(),
+                None => return,
+            }
+        }
         RowId::SelButtonSize => match BUTTON_SIZES.get(index) {
             Some(n) => panel.config.selection_translate.button_size = *n,
             None => return,

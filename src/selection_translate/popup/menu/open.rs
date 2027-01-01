@@ -115,16 +115,18 @@ fn open(kind: Kind, instance: isize, anchor: SelRect, dpi: u32, work: RectPx, en
 }
 
 pub(crate) fn open_lang(instance: isize, anchor: SelRect, dpi: u32, work: RectPx, current_code: &str) {
-    let entries: Vec<Entry> = languages::names()
+    let provider = crate::settings::Config::load().ocr.translation.provider;
+    let selected = languages::index_for(provider, current_code);
+    let entries: Vec<Entry> = languages::names_for(provider)
         .iter()
         .enumerate()
         .map(|(i, name)| Entry {
             label: (*name).to_string(),
             action: Some(MenuAction::Lang(i)),
-            selected: languages::LANGUAGES.get(i) == Some(&current_code),
+            selected: selected == Some(i),
         })
         .collect();
-    let current = languages::index_of(current_code).unwrap_or(0);
+    let current = selected.unwrap_or(0);
     open(Kind::Lang, instance, anchor, dpi, work, entries, current);
 }
 
@@ -146,6 +148,7 @@ pub(crate) fn open_more(instance: isize, anchor: SelRect, dpi: u32, work: RectPx
             ProviderKind::CustomRest => EK::TransProviderCustom.text(),
             ProviderKind::BingWeb => EK::TransProviderBing.text(),
             ProviderKind::IndexTranslate => EK::TransProviderIndex.text(),
+            ProviderKind::DoubaoIme => EK::TransProviderDoubao.text(),
         };
         entries.push(Entry {
             label: label.to_string(),

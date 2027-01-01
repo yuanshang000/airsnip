@@ -3,6 +3,7 @@
 
 mod backend;
 mod builtin;
+mod doubao;
 mod error;
 mod http;
 mod index_image;
@@ -17,7 +18,7 @@ mod validation;
 mod winhttp;
 
 pub use backend::{ImageTranslationBackend, RestTranslationBackend};
-pub use error::{FieldError, TranslateError};
+pub use error::{DoubaoFailure, FieldError, TranslateError};
 pub use http::{
     HttpMethod, HttpRequest, HttpResponse, HttpTransport, parse_translation_response, send_request, send_translation,
 };

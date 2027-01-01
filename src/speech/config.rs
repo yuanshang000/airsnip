@@ -7,6 +7,9 @@ use std::time::Duration;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::asr::signing::{random_user_id, valid_user_id};
+mod provider;
+pub(crate) use provider::task_id;
+pub use provider::{DoubaoSettings, SpeechProvider};
 
 /// 语音输入触发模式：按一下开始识别，再按一下停止（切换式；旧配置的
 /// `hold_to_talk` 自动迁移为切换式，避免升级后行为不一致）。
@@ -130,6 +133,10 @@ impl VivoSettings {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpeechSettings {
+    #[serde(deserialize_with = "provider::de_provider")]
+    pub provider: SpeechProvider,
+    #[serde(deserialize_with = "provider::de_doubao")]
+    pub doubao: DoubaoSettings,
     /// 启用语音输入（默认关闭）：关闭时不启动识别线程、不占用麦克风。
     pub enabled: bool,
     /// 用户已阅读并同意在线识别与麦克风隐私说明。
@@ -158,6 +165,8 @@ impl Default for SpeechSettings {
     fn default() -> Self {
         Self {
             enabled: false,
+            provider: SpeechProvider::Vivo,
+            doubao: DoubaoSettings::default(),
             consent: false,
             mode: SpeechMode::Toggle,
             language: SpeechLanguage::ZhCn,
@@ -174,7 +183,50 @@ impl Default for SpeechSettings {
 impl SpeechSettings {
     /// 运行时隐私同意是否成立：开启且已同意。
     pub fn active(&self) -> bool {
-        self.enabled && self.consent
+        self.enabled && self.has_consent()
+    }
+
+    pub fn has_consent(&self) -> bool {
+        match self.provider {
+            SpeechProvider::Vivo => self.consent,
+            SpeechProvider::Doubao => self.doubao.consent,
+        }
+    }
+
+    pub fn grant_consent(&mut self) {
+        match self.provider {
+            SpeechProvider::Vivo => self.consent = true,
+            SpeechProvider::Doubao => self.doubao.consent = true,
+        }
+    }
+
+    pub fn consent_body(&self) -> &'static str {
+        use crate::i18n::SpeechKey;
+        match self.provider {
+            SpeechProvider::Vivo => SpeechKey::ConsentBody.text(),
+            SpeechProvider::Doubao => SpeechKey::ConsentDoubao.text(),
+        }
+    }
+
+    pub fn connection_timeout(&self) -> Duration {
+        match self.provider {
+            SpeechProvider::Vivo => self.vivo.connection_timeout(),
+            SpeechProvider::Doubao => self.doubao.token_timeout() + self.doubao.connection_timeout(),
+        }
+    }
+
+    pub fn final_timeout(&self) -> Duration {
+        match self.provider {
+            SpeechProvider::Vivo => self.vivo.final_timeout(),
+            SpeechProvider::Doubao => self.doubao.final_timeout(),
+        }
+    }
+
+    pub fn ensure_identity(&mut self) -> bool {
+        match self.provider {
+            SpeechProvider::Vivo => self.ensure_vivo_identity(),
+            SpeechProvider::Doubao => self.doubao.ensure_identity(),
+        }
     }
 
     /// 首次启用时生成并持久化匿名 user_id；返回配置是否变化。

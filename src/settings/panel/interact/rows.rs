@@ -99,10 +99,11 @@ impl Panel {
                     self.config_dirty = true;
                 } else {
                     use crate::i18n::SpeechKey as SK;
-                    let ok = crate::app::confirm(self.hwnd, SK::ConsentTitle.text(), SK::ConsentBody.text());
+                    let ok = self.config.speech.has_consent()
+                        || crate::app::confirm(self.hwnd, SK::ConsentTitle.text(), self.config.speech.consent_body());
                     if ok {
                         self.config.speech.enabled = true;
-                        self.config.speech.consent = true;
+                        self.config.speech.grant_consent();
                         self.config_dirty = true;
                     }
                 }

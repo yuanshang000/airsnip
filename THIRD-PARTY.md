@@ -1,6 +1,6 @@
 # 第三方组件声明
 
-AirSnip 自身以 **GPL-3.0-only** 发布。以下是随程序一同分发的第三方开源组件（共 225 个 crate，均由 crates.io 获取）。
+AirSnip 自身以 **GPL-3.0-only** 发布。以下是随程序一同分发的第三方开源组件（共 229 个 crate，均由 crates.io 获取）。
 
 所有组件均使用宽松许可证，与 GPL-3.0-only 兼容（无 GPL-2.0-only 等不兼容条款）。清单包含运行期与构建期依赖（如 `embed-resource`）。
 
@@ -92,6 +92,7 @@ AirSnip 自身以 **GPL-3.0-only** 发布。以下是随程序一同分发的第
 - data-encoding 2.12.0
 - embed-resource 3.0.12
 - generic-array 0.14.7
+- libopus_sys 0.3.3
 - nix 0.32.0
 - objc2 0.6.5
 - objc2-encode 4.1.0
@@ -115,6 +116,7 @@ AirSnip 自身以 **GPL-3.0-only** 发布。以下是随程序一同分发的第
 - adler32furious 0.1.2
 - android_system_properties 0.1.7
 - arrayvec 0.7.9
+- base64 0.22.1
 - bitflags 2.13.3
 - block-buffer 0.10.4
 - block-buffer 0.12.3
@@ -122,6 +124,7 @@ AirSnip 自身以 **GPL-3.0-only** 发布。以下是随程序一同分发的第
 - cc 1.16.0
 - cfg-if 1.0.5
 - chacha20 0.10.2
+- cmake 0.1.58
 - core-foundation 0.10.1
 - core-foundation-sys 0.8.7
 - cpufeatures 0.2.17
@@ -133,8 +136,8 @@ AirSnip 自身以 **GPL-3.0-only** 发布。以下是随程序一同分发的第
 - crypto-common 0.1.7
 - crypto-common 0.2.2
 - dasp_sample 0.11.0
-- digest 0.11.3
 - digest 0.10.7
+- digest 0.11.3
 - displaydoc 0.2.7
 - either 1.19.0
 - errno 0.3.15
@@ -204,10 +207,10 @@ AirSnip 自身以 **GPL-3.0-only** 发布。以下是随程序一同分发的第
 - syn 2.0.119
 - syn 3.0.12
 - tempfile 3.27.0
-- thiserror 1.0.69
 - thiserror 2.0.27
-- thiserror-impl 2.0.27
+- thiserror 1.0.69
 - thiserror-impl 1.0.69
+- thiserror-impl 2.0.27
 - toml 1.2.3+spec-1.1.0
 - toml_datetime 1.1.3+spec-1.1.0
 - toml_edit 0.25.22+spec-1.1.0
@@ -246,8 +249,8 @@ AirSnip 自身以 **GPL-3.0-only** 发布。以下是随程序一同分发的第
 
 ### MIT OR Zlib OR Apache-2.0
 
-- miniz_oxide 0.8.9
 - miniz_oxide 0.9.1
+- miniz_oxide 0.8.9
 
 ### MIT/Apache-2.0
 
@@ -255,6 +258,7 @@ AirSnip 自身以 **GPL-3.0-only** 发布。以下是随程序一同分发的第
 - curve25519-dalek-derive 0.1.1
 - foreign-types 0.3.2
 - foreign-types-shared 0.1.1
+- opus2 0.4.0
 - quick-error 2.0.1
 - vcpkg 0.2.15
 - version_check 0.9.5
@@ -325,4 +329,53 @@ AirSnip 自身以 **GPL-3.0-only** 发布。以下是随程序一同分发的第
 
 - 范围：应用图标 `assets/icons/app.ico` / `logo.svg` / `logo-small.svg` / `logo-512.png`。
 - 许可：与项目本体一致，GPL-3.0-only。
+
+## 原生 libopus（BSD-3-Clause）
+
+语音识别豆包渠道通过 opus2 / libopus_sys 静态链接 libopus；以下保留随原生库分发的完整声明（来源：libopus COPYING，仓库副本 licenses/libopus-COPYING.txt）。
+
+Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
+                    Jean-Marc Valin, Timothy B. Terriberry,
+                    CSIRO, Gregory Maxwell, Mark Borgerding,
+                    Erik de Castro Lopo, Mozilla, Amazon
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of Internet Society, IETF or IETF Trust, nor the
+names of specific contributors, may be used to endorse or promote
+products derived from this software without specific prior written
+permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Opus is subject to the royalty-free patent licenses which are
+specified at:
+
+Xiph.Org Foundation:
+https://datatracker.ietf.org/ipr/1524/
+
+Microsoft Corporation:
+https://datatracker.ietf.org/ipr/1914/
+
+Broadcom Corporation:
+https://datatracker.ietf.org/ipr/1526/
 

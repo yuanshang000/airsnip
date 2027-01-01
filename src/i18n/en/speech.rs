@@ -6,11 +6,22 @@ use crate::i18n::SpeechKey;
 pub(in crate::i18n) fn speech(k: SpeechKey) -> &'static str {
     use SpeechKey::*;
     match k {
+        SettingsProvider => "Speech provider",
+        ProviderVivo => "vivo",
+        ProviderDoubao => "Doubao IME",
+        ConsentDoubao => {
+            "Doubao IME uses online speech recognition, not offline recognition.\n\n• Microphone audio is sent to Doubao during recognition\n• Press the shortcut again to stop recording\n• A random anonymous installation ID requests credentials; no login is needed\n• When you explicitly use speech translation, only recognized text is sent to your translation provider\n• Failures never switch providers or resend recordings automatically\n\nAllow Doubao online recognition and microphone access?"
+        }
+        ErrToken => "Could not obtain recognition credentials. Check your connection and retry.",
+        ErrEncoding => "Audio encoding or send queue failed. Please record again.",
+        ErrSegments => "Speech segments could not be safely combined. Please record shorter segments.",
+        ChannelError => "{provider}: {error}",
+        ManualSwitch => "You can switch speech providers in Settings and record again.",
         SettingsEnable => "Enable voice input",
         SettingsAutoSubmit => "Auto-submit final",
         SettingsPreview => "Live preview",
         SettingsFloating => "Popup if no focus",
-        SettingsTranslateLang => "Speech translation target language",
+        SettingsTranslateLang => "Speech translation to",
         SettingsMode => "Voice input mode",
         SettingsModeToggle => "Press to start / press again to stop",
         SettingsLanguage => "Recognition language",

@@ -195,6 +195,9 @@ pub(super) fn translation_rows(
                 s,
             );
         }
+        TransTab::Custom if provider == ProviderKind::DoubaoIme => {
+            push_wide(items, RowId::TransBuiltinHint, RowKind::Readonly, "", &mut y, s);
+        }
         TransTab::Custom => {
             push_wide(
                 items,
@@ -263,6 +266,7 @@ mod tests {
                             crate::settings::ProviderKind::OpenAiCompatible,
                             crate::settings::ProviderKind::CustomRest,
                             crate::settings::ProviderKind::BingWeb,
+                            crate::settings::ProviderKind::DoubaoIme,
                         ] {
                             let tabs = Tabs {
                                 group: KeyGroup::Capture,

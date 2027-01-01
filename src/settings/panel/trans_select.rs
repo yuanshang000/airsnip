@@ -20,11 +20,13 @@ pub(super) fn image_mode_options() -> Vec<&'static str> {
         .collect()
 }
 
-pub(super) fn options(id: RowId) -> Option<Vec<&'static str>> {
+pub(super) fn options(panel: &Panel, id: RowId) -> Option<Vec<&'static str>> {
     match id {
         RowId::TransProvider => Some(super::transpage::provider_options()),
         RowId::TransImageMode => Some(image_mode_options()),
-        RowId::TransTargetLang => Some(crate::translate::languages::names().to_vec()),
+        RowId::TransTargetLang => Some(crate::translate::languages::names_for(
+            panel.config.ocr.translation.provider,
+        )),
         _ => None,
     }
 }
@@ -39,7 +41,9 @@ pub(super) fn index(panel: &Panel, id: RowId) -> Option<usize> {
                 .position(|m| *m == settings.screenshot_mode)
                 .unwrap_or(0),
         ),
-        RowId::TransTargetLang => Some(crate::translate::languages::index_of(&settings.target_language).unwrap_or(0)),
+        RowId::TransTargetLang => Some(
+            crate::translate::languages::index_for(settings.provider, &settings.target_language).unwrap_or(usize::MAX),
+        ),
         _ => None,
     }
 }
@@ -68,7 +72,7 @@ pub(super) fn apply(panel: &mut Panel, id: RowId, index: usize) -> Option<()> {
             Some(())
         }
         RowId::TransTargetLang => {
-            let code = *crate::translate::languages::LANGUAGES.get(index)?;
+            let code = *crate::translate::languages::codes_for(panel.config.ocr.translation.provider).get(index)?;
             if panel.config.ocr.translation.target_language != code {
                 panel.config.ocr.translation.target_language = code.to_string();
                 super::trans_test::reset(panel);
@@ -91,7 +95,7 @@ mod tests {
     #[test]
     fn provider_preset_fills_index_defaults_and_image_mode_roundtrips() {
         let mut p = panel();
-        let opts = options(RowId::TransProvider).unwrap();
+        let opts = options(&p, RowId::TransProvider).unwrap();
         assert_eq!(opts.len(), ProviderKind::ALL.len());
         let index = super::super::transpage::provider_index(ProviderKind::IndexTranslate);
         assert_eq!(apply(&mut p, RowId::TransProvider, index), Some(()));
@@ -112,5 +116,26 @@ mod tests {
 
     fn index_option(panel: &Panel) -> usize {
         index(panel, RowId::TransImageMode).unwrap()
+    }
+
+    #[test]
+    fn doubao_language_menu_preserves_unsupported_target_and_other_settings() {
+        let mut p = panel();
+        p.config.ocr.translation.base_url = "https://existing.invalid".into();
+        p.config.ocr.translation.model = "existing-model".into();
+        p.config.ocr.translation.target_language = "zh-TW".into();
+        let provider = super::super::transpage::provider_index(ProviderKind::DoubaoIme);
+        assert_eq!(apply(&mut p, RowId::TransProvider, provider), Some(()));
+        assert_eq!(options(&p, RowId::TransTargetLang).unwrap().len(), 31);
+        assert_eq!(index(&p, RowId::TransTargetLang), Some(usize::MAX));
+        assert_eq!(p.config.ocr.translation.target_language, "zh-TW");
+        assert_eq!(p.config.ocr.translation.base_url, "https://existing.invalid");
+        assert_eq!(p.config.ocr.translation.model, "existing-model");
+        assert!(
+            crate::translate::validate_translation_settings(&p.config.ocr.translation, false)
+                .contains(&crate::translate::FieldError::UnsupportedTargetLanguage)
+        );
+        assert_eq!(apply(&mut p, RowId::TransTargetLang, 0), Some(()));
+        assert_eq!(p.config.ocr.translation.target_language, "zh");
     }
 }

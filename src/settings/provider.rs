@@ -26,25 +26,29 @@ pub enum ProviderKind {
     BingWeb,
     #[serde(rename = "index_translate")]
     IndexTranslate,
+    #[serde(rename = "doubao_ime")]
+    DoubaoIme,
 }
 
 impl ProviderKind {
     /// 下拉顺序：默认内置 Google 翻译排在最前，旧版 OpenAI 兼容设置仍保留。
-    pub const ALL: [ProviderKind; 5] = [
+    pub const ALL: [ProviderKind; 6] = [
         ProviderKind::GoogleGtx,
         ProviderKind::OpenAiCompatible,
         ProviderKind::CustomRest,
         ProviderKind::BingWeb,
         ProviderKind::IndexTranslate,
+        ProviderKind::DoubaoIme,
     ];
 
     /// 配置里可持久化的全部字符串；`Config::load` 的迁移校验与反序列化共用这一份。
-    pub const RAW_VALUES: [&'static str; 5] = [
+    pub const RAW_VALUES: [&'static str; 6] = [
         "google_gtx",
         "openai_compatible",
         "custom_rest",
         "bing_web",
         "index_translate",
+        "doubao_ime",
     ];
 
     pub fn is_known_raw(value: &str) -> bool {
@@ -59,6 +63,7 @@ impl ProviderKind {
             Self::CustomRest => "custom_rest",
             Self::BingWeb => "bing_web",
             Self::IndexTranslate => "index_translate",
+            Self::DoubaoIme => "doubao_ime",
         }
     }
 
@@ -68,6 +73,7 @@ impl ProviderKind {
             "custom_rest" => Self::CustomRest,
             "bing_web" => Self::BingWeb,
             "index_translate" => Self::IndexTranslate,
+            "doubao_ime" => Self::DoubaoIme,
             "google_gtx" => Self::GoogleGtx,
             _ => Self::GoogleGtx,
         }
@@ -75,7 +81,7 @@ impl ProviderKind {
 
     /// 内置网页接口：无需 Base URL、模型或 API Key。
     pub fn is_builtin(self) -> bool {
-        matches!(self, Self::GoogleGtx | Self::BingWeb)
+        matches!(self, Self::GoogleGtx | Self::BingWeb | Self::DoubaoIme)
     }
 
     /// 是否需要保存 API Key：Index-Translate 无需密钥，且绝不附带旧 OpenAI 密钥。

@@ -8,6 +8,8 @@ use std::fmt;
 pub enum FieldError {
     BaseUrlNotHttps,
     TargetLanguageEmpty,
+    UnsupportedSourceLanguage,
+    UnsupportedTargetLanguage,
     ModelEmpty,
     ApiKeyMissing,
     TimeoutOutOfRange,
@@ -29,6 +31,8 @@ impl FieldError {
         match self {
             Self::BaseUrlNotHttps => "base_url",
             Self::TargetLanguageEmpty => "target_language",
+            Self::UnsupportedSourceLanguage => "source_language",
+            Self::UnsupportedTargetLanguage => "target_language",
             Self::ModelEmpty | Self::ModelPlaceholderWithoutModel => "model",
             Self::ApiKeyMissing | Self::ApiKeyPlaceholderWithoutKey => "api_key",
             Self::TimeoutOutOfRange => "timeout_secs",
@@ -46,6 +50,8 @@ impl fmt::Display for FieldError {
         match self {
             Self::BaseUrlNotHttps => f.write_str("base URL must use https://"),
             Self::TargetLanguageEmpty => f.write_str("target language is required"),
+            Self::UnsupportedSourceLanguage => f.write_str("Doubao source language is unsupported"),
+            Self::UnsupportedTargetLanguage => f.write_str("Doubao target language is unsupported"),
             Self::ModelEmpty => f.write_str("model is required"),
             Self::ApiKeyMissing => f.write_str("API key is not saved"),
             Self::TimeoutOutOfRange => f.write_str("timeout must be between 5 and 120 seconds"),
@@ -65,9 +71,18 @@ impl fmt::Display for FieldError {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DoubaoFailure {
+    RateLimited,
+    Language,
+    Request,
+    Service,
+}
+
 /// 翻译执行错误。只携带类别、状态码等非敏感信息，不包含请求头、密钥、源文本或响应体。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TranslateError {
+    Doubao { kind: DoubaoFailure, code: i64 },
     Config(FieldError),
     Network,
     Timeout,
@@ -81,9 +96,38 @@ pub enum TranslateError {
     MissingTranslation,
     EmptyTranslation,
     ImageEncode,
+    SourceTextRequired,
 }
 
 impl TranslateError {
+    pub fn doubao_title(&self) -> &'static str {
+        use crate::i18n::{ExtraSettingsKey as E, OverlayKey as O};
+        match self {
+            Self::Config(FieldError::UnsupportedSourceLanguage) => E::TransErrSourceUnsupported.text(),
+            Self::Config(FieldError::UnsupportedTargetLanguage) => E::TransErrTargetUnsupported.text(),
+            Self::Doubao {
+                kind: DoubaoFailure::Language,
+                ..
+            } => E::TransErrTargetUnsupported.text(),
+            Self::Doubao {
+                kind: DoubaoFailure::Request,
+                ..
+            } => E::TransDoubaoRequestError.text(),
+            Self::Doubao {
+                kind: DoubaoFailure::RateLimited,
+                ..
+            }
+            | Self::Http(429) => O::OcrErrorRateLimited.text(),
+            Self::Timeout => O::OcrTimeout.text(),
+            Self::Network => O::OcrErrorNetwork.text(),
+            Self::EmptyTranslation => O::OcrErrorEmptyTranslation.text(),
+            Self::InvalidUtf8 | Self::InvalidJson | Self::MissingTranslation | Self::InvalidPointer => {
+                O::OcrErrorResponseInvalid.text()
+            }
+            _ => O::OcrErrorServer.text(),
+        }
+    }
+
     pub fn retryable(&self) -> bool {
         !matches!(self, Self::Config(_))
     }
@@ -105,6 +149,7 @@ impl fmt::Display for TranslateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Config(error) => write!(f, "translation configuration error: {error}"),
+            Self::Doubao { kind, code } => write!(f, "Doubao translation {kind:?} (code {code})"),
             Self::Network => f.write_str("translation network error"),
             Self::Timeout => f.write_str("translation timed out"),
             Self::Cancelled => f.write_str("translation cancelled"),
@@ -117,6 +162,7 @@ impl fmt::Display for TranslateError {
             Self::MissingTranslation => f.write_str("translation response has no valid text"),
             Self::EmptyTranslation => f.write_str("translation response text is empty"),
             Self::ImageEncode => f.write_str("translation image could not be encoded"),
+            Self::SourceTextRequired => f.write_str("local OCR text is required for text translation"),
         }
     }
 }

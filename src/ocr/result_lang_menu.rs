@@ -25,6 +25,7 @@ const H_PAD: f32 = 14.0;
 /// 结果窗口内的下拉状态（挂在 `WindowCtx` 上）。
 #[derive(Default)]
 pub(super) struct LangMenuState {
+    pub(super) provider: crate::settings::ProviderKind,
     pub(super) open: bool,
     pub(super) scroll: usize,
     pub(super) hover: Option<usize>,
@@ -69,6 +70,7 @@ impl LangMenuGeom {
 /// 传给绘制函数的下拉视图快照。
 #[derive(Clone, Copy, Default)]
 pub(super) struct LangMenuView {
+    pub(super) provider: crate::settings::ProviderKind,
     pub(super) open: bool,
     pub(super) scroll: usize,
     pub(super) hover: Option<usize>,
@@ -76,11 +78,11 @@ pub(super) struct LangMenuView {
 
 /// 打开下拉：把当前选中项滚进可见区（与设置页一致）。
 pub(super) fn open_menu(state: &mut LangMenuState, current_code: &str) {
-    let total = languages::LANGUAGES.len();
+    let total = languages::codes_for(state.provider).len();
     let visible = MAX_VISIBLE.min(total).max(1);
     state.open = true;
     state.hover = None;
-    state.scroll = match languages::index_of(current_code) {
+    state.scroll = match languages::index_for(state.provider, current_code) {
         Some(index) if total > visible => index.min(total - visible),
         _ => 0,
     };
@@ -124,9 +126,16 @@ pub(super) fn draw_trigger(pixmap: &mut Pixmap, rect: SelRect, name: &str, open:
     );
 }
 
-fn layout(anchor: SelRect, win_w: i32, win_h: i32, scale: f32, scroll: usize) -> LangMenuGeom {
+fn layout_for(
+    anchor: SelRect,
+    win_w: i32,
+    win_h: i32,
+    scale: f32,
+    scroll: usize,
+    provider: crate::settings::ProviderKind,
+) -> LangMenuGeom {
     let s = scale;
-    let names = languages::names();
+    let names = languages::names_for(provider);
     let n = names.len();
     let item_h = (ITEM_H * s) as i32;
     let pad = (PAD * s) as i32;
@@ -171,7 +180,7 @@ pub(super) fn paint_list(
 ) -> LangMenuGeom {
     let win_w = pixmap.width() as i32;
     let win_h = pixmap.height() as i32;
-    let geom = layout(anchor, win_w, win_h, scale, view.scroll);
+    let geom = layout_for(anchor, win_w, win_h, scale, view.scroll, view.provider);
     let s = scale;
     let p_rect = geom.list;
     rounded_rect(
@@ -181,8 +190,8 @@ pub(super) fn paint_list(
         [p.bg[0], p.bg[1], p.bg[2], 255],
         Some(p.border),
     );
-    let current = languages::index_of(current_code);
-    let names = languages::names();
+    let current = languages::index_for(view.provider, current_code);
+    let names = languages::names_for(view.provider);
     let size = FONT * s;
     for local in 0..geom.visible {
         let index = geom.offset + local;
@@ -206,10 +215,10 @@ pub(super) fn on_mouse_down(hwnd: HWND, ctx: &mut WindowCtx, x: i32, y: i32) -> 
         return false;
     }
     if let Some(index) = ctx.lang_menu.geom.and_then(|geom| geom.hit(x, y))
-        && let Some(code) = languages::LANGUAGES.get(index)
+        && let Some(code) = languages::codes_for(ctx.lang_menu.provider).get(index)
     {
         crate::ocr::result_translate::set_target_language(code);
-        let name = languages::display_name(code);
+        let name = languages::display_for(ctx.lang_menu.provider, code);
         let text = t_with(Key::Overlay(OverlayKey::OcrToastTargetLanguage), &[("lang", &name)]);
         crate::ocr::result_toast::show(hwnd, ctx, text);
     }
@@ -228,7 +237,9 @@ pub(super) fn on_wheel(ctx: &mut WindowCtx, delta: i32) -> bool {
     let Some(geom) = ctx.lang_menu.geom else {
         return false;
     };
-    let max_scroll = languages::LANGUAGES.len().saturating_sub(geom.visible);
+    let max_scroll = languages::codes_for(ctx.lang_menu.provider)
+        .len()
+        .saturating_sub(geom.visible);
     let cur = ctx.lang_menu.scroll.min(max_scroll);
     let next = if delta > 0 {
         cur.saturating_sub(1)
@@ -244,6 +255,22 @@ pub(super) fn on_wheel(ctx: &mut WindowCtx, delta: i32) -> bool {
 
 #[cfg(test)]
 mod tests {
+    fn layout(
+        anchor: crate::overlay::geometry::SelRect,
+        width: i32,
+        height: i32,
+        scale: f32,
+        scroll: usize,
+    ) -> super::LangMenuGeom {
+        super::layout_for(
+            anchor,
+            width,
+            height,
+            scale,
+            scroll,
+            crate::settings::ProviderKind::GoogleGtx,
+        )
+    }
     use super::*;
 
     fn anchor() -> SelRect {

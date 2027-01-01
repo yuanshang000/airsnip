@@ -4,6 +4,42 @@
 //! 语言代码表在 `codes`，显示名按当前界面语言查 `i18n` 的四语名称表。
 
 mod codes;
+use crate::settings::ProviderKind;
+
+pub fn codes_for(provider: ProviderKind) -> &'static [&'static str] {
+    if provider == ProviderKind::DoubaoIme {
+        &super::doubao::languages::CODES
+    } else {
+        &LANGUAGES
+    }
+}
+
+pub fn names_for(provider: ProviderKind) -> Vec<&'static str> {
+    codes_for(provider)
+        .iter()
+        .map(|code| {
+            if provider == ProviderKind::DoubaoIme && *code == "zh" {
+                crate::i18n::ExtraSettingsKey::TransDoubaoChinese.text()
+            } else {
+                names()[index_of(code).expect("provider language must be localized")]
+            }
+        })
+        .collect()
+}
+
+pub fn index_for(provider: ProviderKind, code: &str) -> Option<usize> {
+    if provider == ProviderKind::DoubaoIme {
+        super::doubao::languages::index(code)
+    } else {
+        index_of(code)
+    }
+}
+
+pub fn display_for(provider: ProviderKind, code: &str) -> String {
+    index_for(provider, code)
+        .map(|index| names_for(provider)[index].to_owned())
+        .unwrap_or_else(|| display_name(code))
+}
 
 pub use codes::LANGUAGES;
 

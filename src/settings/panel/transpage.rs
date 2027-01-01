@@ -128,6 +128,8 @@ fn error_key(error: &FieldError) -> EK {
     match error {
         FieldError::BaseUrlNotHttps => EK::TransErrBaseUrl,
         FieldError::TargetLanguageEmpty => EK::TransErrTargetLang,
+        FieldError::UnsupportedSourceLanguage => EK::TransErrSourceUnsupported,
+        FieldError::UnsupportedTargetLanguage => EK::TransErrTargetUnsupported,
         FieldError::ModelEmpty | FieldError::ModelPlaceholderWithoutModel => EK::TransErrModel,
         FieldError::ApiKeyMissing | FieldError::ApiKeyPlaceholderWithoutKey => EK::TransErrApiKey,
         FieldError::TimeoutOutOfRange => EK::TransErrTimeout,
@@ -151,7 +153,15 @@ pub(super) fn draw_readonly(pixmap: &mut Pixmap, panel: &Panel, row: &Row) -> bo
         RowId::TransTemplateHint => (EK::TransTemplateHint.text().to_string(), panel.palette.text_dim),
         RowId::TransHeadersHint => (EK::TransHeadersHint.text().to_string(), panel.palette.text_dim),
         RowId::TransPointerHint => (EK::TransPointerHint.text().to_string(), panel.palette.text_dim),
-        RowId::TransBuiltinHint => (EK::TransBuiltinHint.text().to_string(), panel.palette.text_dim),
+        RowId::TransBuiltinHint => (
+            if panel.config.ocr.translation.provider == ProviderKind::DoubaoIme {
+                EK::TransDoubaoHint.text()
+            } else {
+                EK::TransBuiltinHint.text()
+            }
+            .to_string(),
+            panel.palette.text_dim,
+        ),
         RowId::TransErrors => {
             // 两个子页签都展示完整错误集合（去重），避免某一页显示「配置有效」而实际无法启用。
             let errors = active_errors(panel);
@@ -231,6 +241,7 @@ pub(super) fn provider_options() -> Vec<&'static str> {
             ProviderKind::CustomRest => EK::TransProviderCustom.text(),
             ProviderKind::BingWeb => EK::TransProviderBing.text(),
             ProviderKind::IndexTranslate => EK::TransProviderIndex.text(),
+            ProviderKind::DoubaoIme => EK::TransProviderDoubao.text(),
         })
         .collect()
 }

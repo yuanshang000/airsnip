@@ -36,6 +36,7 @@ pub(super) struct Host {
     pub(super) retired: Vec<SessionWorker>,
     pub(super) machine: Machine,
     pub(super) cfg: SpeechSettings,
+    pub(super) session_cfg: SpeechSettings,
     pub(super) hotkey_key: u32,
     pub(super) hotkey_mods: u32,
     pub(super) translate_key: u32,
@@ -44,6 +45,8 @@ pub(super) struct Host {
     pub(super) active_translate: bool,
     /// 最近一次语音翻译请求代号；0 表示没有等待中的翻译，过期结果按代号丢弃。
     pub(super) translation_gen: u64,
+    pub(super) translation_token: Option<crate::translate::TranslationToken>,
+    pub(super) translation_provider: crate::settings::ProviderKind,
     pub(super) session: SessionData,
     pub(super) error_for_session: Option<(String, String)>,
     pub(super) discard_current: bool,
@@ -170,7 +173,7 @@ impl Host {
         const TIMER_DEADLINE: usize = 0x5A02;
         let next = self
             .watchdog_since
-            .and_then(|since| flow::watchdog_limit(&self.cfg, self.machine.state()).map(|limit| since + limit));
+            .and_then(|since| flow::watchdog_limit(&self.session_cfg, self.machine.state()).map(|limit| since + limit));
         if next == self.deadline_at {
             return;
         }
@@ -192,7 +195,7 @@ impl Host {
         let Some(since) = self.watchdog_since else {
             return;
         };
-        let Some(limit) = flow::watchdog_limit(&self.cfg, self.machine.state()) else {
+        let Some(limit) = flow::watchdog_limit(&self.session_cfg, self.machine.state()) else {
             return;
         };
         if Instant::now().duration_since(since) > limit {

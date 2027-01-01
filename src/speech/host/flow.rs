@@ -23,12 +23,16 @@ pub(super) fn start_initial(host: &mut Host) {
 }
 
 /// 取走后台线程完成的语音翻译结果。
-pub(super) fn take_translated() -> Option<(u64, Result<String, String>)> {
+pub(super) fn take_translated() -> Option<(u64, Result<String, crate::translate::TranslateError>)> {
     translate::take()
 }
 
 /// 把翻译结果交给当前宿主（过期请求忽略，有效译文走与语音输入相同的提交流程）。
-pub(super) fn on_translated(host: &mut Host, request_id: u64, outcome: Result<String, String>) {
+pub(super) fn on_translated(
+    host: &mut Host,
+    request_id: u64,
+    outcome: Result<String, crate::translate::TranslateError>,
+) {
     translate::on_result(host, request_id, outcome);
 }
 
@@ -39,9 +43,9 @@ fn busy(host: &Host) -> bool {
 /// 宿主侧截止时间（工作线程自身也有超时；这里仅作最终兜底）。
 pub(super) fn watchdog_limit(cfg: &super::super::SpeechSettings, state: State) -> Option<Duration> {
     match state {
-        State::Connecting => Some(cfg.vivo.connection_timeout() + Duration::from_secs(3)),
-        State::Stopping => Some(cfg.vivo.connection_timeout().max(cfg.vivo.final_timeout()) + Duration::from_secs(3)),
-        State::Finalizing => Some(cfg.vivo.final_timeout() + Duration::from_secs(2)),
+        State::Connecting => Some(cfg.connection_timeout() + Duration::from_secs(3)),
+        State::Stopping => Some(cfg.connection_timeout().max(cfg.final_timeout()) + Duration::from_secs(3)),
+        State::Finalizing => Some(cfg.final_timeout() + Duration::from_secs(2)),
         _ => None,
     }
 }
@@ -66,13 +70,20 @@ pub(super) fn on_hotkey_down(host: &mut Host, translate: bool) {
 }
 
 fn start_session(host: &mut Host, translate: bool) {
+    if !host.cfg.active() {
+        return;
+    }
     let Some(sid) = host.machine.hotkey_down() else {
         return;
     };
     host.session.reset();
+    host.session_cfg = host.cfg.clone();
     host.error_for_session = None;
     host.discard_current = false;
     host.active_translate = translate;
+    if let Some(token) = host.translation_token.take() {
+        token.cancel();
+    }
     host.translation_gen = 0;
     host.target = input::capture_target();
     host.watchdog_since = Some(Instant::now());
@@ -180,7 +191,7 @@ pub(super) fn on_worker_event(host: &mut Host, event: WorkerEvent) {
                 diag::log("session", &format!("stale_interim id={session}"));
                 return;
             }
-            if host.cfg.preview {
+            if host.session_cfg.preview {
                 host.session.set_interim(&text);
                 if host.machine.state() == State::Listening {
                     ui::show_listening(host);

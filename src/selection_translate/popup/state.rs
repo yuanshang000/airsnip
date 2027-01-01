@@ -176,6 +176,18 @@ impl PopupState {
                 let key = match field {
                     crate::translate::FieldError::BaseUrlNotHttps => O::OcrFieldBaseUrl,
                     crate::translate::FieldError::TargetLanguageEmpty => O::OcrFieldTargetLanguage,
+                    crate::translate::FieldError::UnsupportedSourceLanguage => {
+                        return (
+                            crate::i18n::ExtraSettingsKey::TransErrSourceUnsupported.text().into(),
+                            None,
+                        );
+                    }
+                    crate::translate::FieldError::UnsupportedTargetLanguage => {
+                        return (
+                            crate::i18n::ExtraSettingsKey::TransErrTargetUnsupported.text().into(),
+                            None,
+                        );
+                    }
                     crate::translate::FieldError::ModelEmpty
                     | crate::translate::FieldError::ModelPlaceholderWithoutModel => O::OcrFieldModel,
                     crate::translate::FieldError::ApiKeyMissing
@@ -196,6 +208,22 @@ impl PopupState {
                 )
             }
             TranslateError::Timeout => simple(O::OcrTimeout),
+            TranslateError::Doubao { kind, .. } => {
+                let text = match kind {
+                    crate::translate::DoubaoFailure::RateLimited => O::OcrErrorRateLimited.text(),
+                    crate::translate::DoubaoFailure::Language => {
+                        crate::i18n::ExtraSettingsKey::TransErrTargetUnsupported.text()
+                    }
+                    crate::translate::DoubaoFailure::Request => {
+                        crate::i18n::ExtraSettingsKey::TransDoubaoRequestError.text()
+                    }
+                    crate::translate::DoubaoFailure::Service => O::OcrErrorServer.text(),
+                };
+                (
+                    format!("{}: {text}", crate::i18n::ExtraSettingsKey::TransProviderDoubao.text()),
+                    Some(error.sanitized_detail()),
+                )
+            }
             TranslateError::Cancelled => simple(O::OcrCancelled),
             TranslateError::Network => simple(O::OcrErrorNetwork),
             TranslateError::Http(429) => simple(O::OcrErrorRateLimited),
@@ -210,6 +238,9 @@ impl PopupState {
             | TranslateError::InvalidPointer
             | TranslateError::MissingTranslation => simple(O::OcrErrorResponseInvalid),
             TranslateError::ImageEncode => simple(O::OcrErrorInvalidImage),
+            TranslateError::SourceTextRequired => {
+                (crate::i18n::ExtraSettingsKey::TransDoubaoNeedsOcr.text().into(), None)
+            }
         }
     }
 }

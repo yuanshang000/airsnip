@@ -168,10 +168,13 @@ fn window_instance() -> Option<isize> {
 pub(super) fn on_menu_action(action: MenuAction) {
     match action {
         MenuAction::Lang(index) => {
-            let Some(code) = crate::translate::languages::LANGUAGES.get(index).copied() else {
+            let mut cfg = Config::load();
+            let Some(code) = crate::translate::languages::codes_for(cfg.ocr.translation.provider)
+                .get(index)
+                .copied()
+            else {
                 return;
             };
-            let mut cfg = Config::load();
             if cfg.ocr.translation.target_language != code {
                 cfg.ocr.translation.target_language = code.to_string();
                 cfg.save();

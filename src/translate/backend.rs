@@ -35,6 +35,9 @@ impl TranslationBackend for RestTranslationBackend {
         if let Some(error) = errors.into_iter().next() {
             return Err(TranslateError::Config(error));
         }
+        if self.settings.provider == ProviderKind::DoubaoIme {
+            return super::doubao::translate(&self.settings, request, self.transport.as_ref(), token);
+        }
         if self.settings.provider.is_builtin() {
             let text = super::builtin::translate_builtin(
                 self.settings.provider,

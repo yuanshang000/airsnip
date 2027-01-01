@@ -92,6 +92,7 @@ fn toggle_target_language(window: HWND) {
     } else {
         ctx.editing = false;
         result_provider_menu::close_menu(&mut ctx.provider_menu);
+        ctx.lang_menu.provider = crate::settings::Config::load().ocr.translation.provider;
         let code = build_unified_model()
             .map(|model| model.target_language_code)
             .unwrap_or_else(|| crate::settings::Config::load().ocr.translation.target_language);
@@ -192,6 +193,7 @@ pub(super) fn refresh_ocr(window: HWND) {
     let active_tab = ctx.active_tab;
     let overlay = OverlayView {
         lang_menu: result_lang_menu::LangMenuView {
+            provider: ctx.lang_menu.provider,
             open: ctx.lang_menu.open,
             scroll: ctx.lang_menu.scroll,
             hover: ctx.lang_menu.hover,

@@ -7,10 +7,21 @@ pub(in crate::i18n) fn speech(k: SpeechKey) -> &'static str {
     use SpeechKey::*;
     match k {
         SettingsEnable => "启用语音输入",
+        SettingsProvider => "识别渠道",
+        ProviderVivo => "vivo",
+        ProviderDoubao => "豆包输入法",
+        ConsentDoubao => {
+            "豆包输入法在线语音识别需要联网，并非离线识别。\n\n• 开始识别时，麦克风音频会发送至豆包在线识别服务\n• 仅在本轮识别期间采集麦克风，再按一次热键停止\n• 使用随机匿名安装标识申请凭据，无需登录\n• 主动使用语音翻译时，仅识别出的文字发送至当前翻译服务\n• 失败不会自动换渠道或转发录音，可在设置中手动切换\n\n是否同意使用豆包在线识别及麦克风？"
+        }
+        ErrToken => "获取在线识别凭据失败，请检查网络后重试",
+        ErrEncoding => "音频编码或发送队列异常，请重新录音",
+        ErrSegments => "收到无法安全合并的语音分段，请分段重新录音",
+        ChannelError => "{provider}：{error}",
+        ManualSwitch => "可在设置中手动切换语音渠道，然后重新录音",
         SettingsAutoSubmit => "自动提交结果",
         SettingsPreview => "实时识别预览",
         SettingsFloating => "无焦点悬浮窗",
-        SettingsTranslateLang => "语音翻译目标语言",
+        SettingsTranslateLang => "语音翻译到",
         SettingsMode => "语音输入模式",
         SettingsModeToggle => "按一下开始 / 再按停止",
         SettingsLanguage => "识别语言",

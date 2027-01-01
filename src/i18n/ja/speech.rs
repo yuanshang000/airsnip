@@ -6,11 +6,22 @@ use crate::i18n::SpeechKey;
 pub(in crate::i18n) fn speech(k: SpeechKey) -> &'static str {
     use SpeechKey::*;
     match k {
+        SettingsProvider => "音声サービス",
+        ProviderVivo => "vivo",
+        ProviderDoubao => "豆包入力法",
+        ConsentDoubao => {
+            "豆包入力法はオンライン音声認識を使用します。オフラインではありません。\n\n• 認識中のマイク音声は豆包のサービスに送信されます\n• ショートカットをもう一度押すと録音を停止します\n• ランダムな匿名インストール ID で認証情報を取得し、ログインは不要です\n• 音声翻訳を明示的に使う場合、認識テキストのみを選択した翻訳サービスに送信します\n• エラー時に自動でサービスを切り替えたり録音を再送したりしません\n\n豆包のオンライン認識とマイクの使用を許可しますか？"
+        }
+        ErrToken => "認識用の認証情報を取得できません。接続を確認してください",
+        ErrEncoding => "音声エンコードまたは送信キューに失敗しました。録音し直してください",
+        ErrSegments => "音声区間を安全に結合できません。短く分けて録音し直してください",
+        ChannelError => "{provider}：{error}",
+        ManualSwitch => "設定で音声認識サービスを手動で切り替え、録音し直せます",
         SettingsEnable => "音声入力を有効化",
         SettingsAutoSubmit => "自動で入力する",
         SettingsPreview => "リアルタイム表示",
         SettingsFloating => "結果をポップアップ",
-        SettingsTranslateLang => "音声翻訳の対象言語",
+        SettingsTranslateLang => "音声翻訳先",
         SettingsMode => "音声入力モード",
         SettingsModeToggle => "押して開始 / もう一度押して停止",
         SettingsLanguage => "認識言語",

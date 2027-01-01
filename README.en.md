@@ -45,18 +45,19 @@ This project is licensed under **GPL-3.0-only**. Copyright and credit for the or
 - Toolbar offers **OCR** and **Translate** actions after selection; `T` triggers OCR by default
 - OCR runs locally through an external **RapidOCRLite + PP-OCRv6** component; models are not statically bundled into the executable
 - Source text and translation appear in a shared borderless result window with source editing, retry, copy, target-language switching, always-on-top, dragging and resizing
-- Translation is **optional** and only sends OCR text when you explicitly trigger it; supports Google GTX, Bing, OpenAI-compatible endpoints, custom REST providers and Bilibili Index-Translate (no API key required, with connection test)
+- Translation is **optional** and only sends OCR text when you explicitly trigger it; supports Google GTX, Bing, OpenAI-compatible endpoints, custom REST providers, Bilibili Index-Translate (no API key required, with connection test), and Doubao
+- Doubao text translation needs no login or key and is independent of the ASR provider. It offers 31 target languages (one Chinese option; Traditional Chinese targets are unsupported), splits long text automatically, and returns a result only when every batch succeeds. Text is sent to Doubao online; failures do not forward it to another provider.
 - Screenshot translation offers "local OCR + text translation" or "Index-Translate native image translation": the latter skips local OCR and **shows a confirmation dialog with the target URL before every image upload**; cancelling or declining sends nothing
 - API keys are encrypted with Windows DPAPI, never stored in plain text in config and never logged
 
 ### Voice input
-- Native Rust engine: WASAPI microphone capture + vivo online speech recognition over WebSocket; no WebView2 / Web Speech API and no resident browser or audio device
+- Native Rust engine: WASAPI microphone capture + selectable vivo / Doubao IME online speech recognition over WebSocket; no WebView2 / Web Speech API and no resident browser or audio device
 - **Toggle mode by default** (press once to start, press again to stop)
 - Default hotkey `Right Alt`; can be changed to a key combination or a single pure modifier such as right `Alt`
 - Recognized text is injected into the focused app via `SendInput`; when no focus is available it can show a no-focus floating window or copy to the clipboard
 - Speech translation falls back to Bilibili Index-Translate with default settings (no API key) when Google GTX is the selected provider and the request fails; other providers are unchanged
-- First enablement shows a privacy notice and requires confirmation; audio is sent to the vivo online speech recognition service and the microphone is captured only while listening, stopping on the next press
-- Optional config: `[speech] input_device` selects the input device, `[speech.vivo]` tunes punctuation, Chinese digit conversion and timeouts (defaults work out of the box)
+- Settings → General selects the recognition provider; existing configurations keep vivo. Each provider requires separate privacy consent, and audio is sent only to the provider selected at the start of that round. On failure, switch manually and record again; there is no automatic ASR fallback
+- Optional config: `[speech] provider` selects `vivo` / `doubao`, and `input_device` selects the input device. `[speech.vivo]` tunes punctuation, Chinese digit conversion and timeouts; `[speech.doubao]` stores separate consent, a random anonymous identity and timeouts. Doubao tokens stay in process memory; no extra runtime installation is needed
 
 ### Settings & polish
 - Custom-drawn settings window with light / dark / system theme and UI scaling
@@ -71,7 +72,7 @@ This project is licensed under **GPL-3.0-only**. Copyright and credit for the or
 - **Update checks**: the app can check for updates on startup according to settings; disable under Settings → About.
 - **OCR**: component downloads are user-initiated; once installed, recognition runs locally without uploading images. The OCR component package is not included in this repository and must be installed separately.
 - **Translation**: text is sent only when you explicitly translate; if you use Index-Translate native image translation, a confirmation dialog showing the target URL appears before every screenshot upload, and declining or cancelling sends nothing; check each provider's privacy policy.
-- **Voice input**: uses the vivo online speech recognition service. It requires network access and **audio is sent to the vivo online speech recognition service — it is not offline or local recognition**. The feature is off by default and requires consent on first use. Logs never include full audio or recognized text.
+- **Voice input**: offers vivo or Doubao IME online recognition. It requires network access and **audio is sent to the selected online recognition service — it is not offline or local recognition**. The feature is off by default and requires separate consent for each provider. Logs never include full audio or recognized text.
 - Screenshots and translation API keys are never written to logs; long-screenshot logs go to `%TEMP%\airsnip\` by default and can be deleted at any time.
 
 ## Download & install

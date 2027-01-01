@@ -254,9 +254,14 @@ pub(super) fn draw_select(pixmap: &mut Pixmap, panel: &Panel, row: &Row, value: 
     let p = panel.palette;
     let s = panel.scale;
     let size = 15.0 * s;
+    let value = super::fit_tail(
+        value,
+        (row.control.w as f32 - 44.0 * s).max(0.0),
+        &dwrite::FontSpec::new(size),
+    );
     // 箭头固定用 `▾`（不用 `▴`）：部分字体没有 `▴` 字形，会回退成别的形状反而看着是「朝下」。
     let text = format!("{value}   ▾");
-    let rect = pill_rect(panel, row, value);
+    let rect = pill_rect(panel, row, &value);
     rounded_rect(
         pixmap,
         rect,

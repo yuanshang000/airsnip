@@ -20,6 +20,16 @@ pub fn validate_translation_settings(settings: &TranslationSettings, has_api_key
     if !(5..=120).contains(&settings.timeout_secs) {
         errors.push(FieldError::TimeoutOutOfRange)
     }
+    if settings.provider == ProviderKind::DoubaoIme {
+        for result in [
+            super::doubao::languages::code(&settings.source_language, true),
+            super::doubao::languages::code(&settings.target_language, false),
+        ] {
+            if let Err(error) = result {
+                errors.push(error);
+            }
+        }
+    }
     if !settings.provider.is_builtin() {
         if !settings
             .effective_base_url()
@@ -155,6 +165,8 @@ pub fn field_error_key(error: &FieldError) -> &'static str {
     match error {
         FieldError::BaseUrlNotHttps => "translation_error_base_url_https",
         FieldError::TargetLanguageEmpty => "translation_error_target_language",
+        FieldError::UnsupportedSourceLanguage => "translation_error_source_unsupported",
+        FieldError::UnsupportedTargetLanguage => "translation_error_target_unsupported",
         FieldError::ModelEmpty | FieldError::ModelPlaceholderWithoutModel => "translation_error_model",
         FieldError::ApiKeyMissing | FieldError::ApiKeyPlaceholderWithoutKey => "translation_error_api_key",
         FieldError::TimeoutOutOfRange => "translation_error_timeout",

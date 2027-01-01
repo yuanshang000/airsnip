@@ -2,7 +2,7 @@
 # 用法：pwsh -File scripts/package.ps1                    # 完整构建 + 打包（正式包）
 #       pwsh -File scripts/package.ps1 -SkipBuild        # 复用已有 release 产物
 #       pwsh -File scripts/package.ps1 -Suffix issue313  # 测试包（打包日 +10 天到期，ADR 0065）
-param([switch]$SkipBuild, [string]$Suffix = "", [int]$ExpireDays = 10)
+param([switch]$SkipBuild, [string]$Suffix = "", [int]$ExpireDays = 10, [string]$TargetDir = "target")
 
 $ErrorActionPreference = 'Stop'
 
@@ -79,6 +79,7 @@ function Get-PeImportedDlls([string]$Path) {
 
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+$buildTarget = if ([IO.Path]::IsPathRooted($TargetDir)) { [IO.Path]::GetFullPath($TargetDir) } else { [IO.Path]::GetFullPath((Join-Path $root $TargetDir)) }
 
 $m = Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1
 if (-not $m) { throw "无法从 Cargo.toml 读取版本号" }
@@ -108,14 +109,14 @@ else {
 
 if (-not $SkipBuild) {
     Write-Host "构建 release ..."
-    cargo build --release
+    cargo build --release --target-dir $buildTarget
     if ($LASTEXITCODE -ne 0) { throw "cargo build --release 失败" }
 }
 elseif ($Suffix) {
     Write-Host "注意：-SkipBuild 复用已有编译产物，测试包信息要在构建时就注入（否则跟正式包一样不过期）"
 }
 
-$exe = Join-Path $root "target\release\airsnip.exe"
+$exe = Join-Path $buildTarget "release\airsnip.exe"
 if (-not (Test-Path $exe)) { throw "找不到 $exe" }
 
 # 体积红线（PRD：≤5 MB）

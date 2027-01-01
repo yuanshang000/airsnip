@@ -7,10 +7,21 @@ pub(in crate::i18n) fn speech(k: SpeechKey) -> &'static str {
     use SpeechKey::*;
     match k {
         SettingsEnable => "啟用語音輸入",
+        SettingsProvider => "辨識管道",
+        ProviderVivo => "vivo",
+        ProviderDoubao => "豆包輸入法",
+        ConsentDoubao => {
+            "豆包輸入法線上語音辨識需要連線，並非離線辨識。\n\n• 開始辨識時，麥克風音訊會傳送至豆包線上辨識服務\n• 僅在本輪辨識期間使用麥克風，再按一次快捷鍵停止\n• 使用隨機匿名安裝識別碼取得憑證，無需登入\n• 主動使用語音翻譯時，僅辨識文字傳送至目前翻譯服務\n• 失敗不會自動切換管道或轉傳錄音，可在設定中手動切換\n\n是否同意使用豆包線上辨識及麥克風？"
+        }
+        ErrToken => "取得線上辨識憑證失敗，請檢查網路後重試",
+        ErrEncoding => "音訊編碼或傳送佇列異常，請重新錄音",
+        ErrSegments => "收到無法安全合併的語音分段，請分段重新錄音",
+        ChannelError => "{provider}：{error}",
+        ManualSwitch => "可在設定中手動切換語音管道，再重新錄音",
         SettingsAutoSubmit => "自動提交結果",
         SettingsPreview => "即時辨識預覽",
         SettingsFloating => "無焦點懸浮窗",
-        SettingsTranslateLang => "語音翻譯目標語言",
+        SettingsTranslateLang => "語音翻譯至",
         SettingsMode => "語音輸入模式",
         SettingsModeToggle => "按一下開始 / 再按停止",
         SettingsLanguage => "辨識語言",

@@ -3,6 +3,7 @@
 //! 音频发送、最终结果等待与资源释放；通过有界事件通道回报宿主，绝不阻塞 Win32 消息循环。
 //! 协议与采集循环见 `worker/run.rs`。
 
+mod doubao;
 mod run;
 
 use std::sync::Arc;
@@ -170,7 +171,14 @@ fn control_cancel(control: &AtomicU8) -> bool {
 
 fn worker_main(session: u64, cfg: SpeechSettings, tx: SyncSender<WorkerEvent>, hwnd: isize, control: Arc<AtomicU8>) {
     let emit = Emitter { session, tx, hwnd };
-    let result = run::session(&cfg, &emit, &control);
+    let result = if !cfg.active() {
+        Err(AsrError::new("consent", "provider consent required"))
+    } else {
+        match cfg.provider {
+            crate::speech::config::SpeechProvider::Vivo => run::session(&cfg, &emit, &control),
+            crate::speech::config::SpeechProvider::Doubao => doubao::session(&cfg, &emit, control.clone()),
+        }
+    };
     if control_cancel(&control) {
         crate::speech::diag::log("session", "cancelled");
     } else {

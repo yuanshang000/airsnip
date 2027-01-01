@@ -92,13 +92,18 @@ pub(super) fn build_unified_model() -> Option<UnifiedPaintModel> {
     } else {
         None
     };
-    let (trans_body, cancel_translation) = match state.translation.state() {
+    let (mut trans_body, cancel_translation) = match state.translation.state() {
         TranslateViewState::Hidden => (TransPanelBody::Idle, false),
         TranslateViewState::Loading { .. } => (TransPanelBody::Loading, true),
         TranslateViewState::Done { text, .. } => (TransPanelBody::Done(text.clone()), false),
         TranslateViewState::Cancelled { .. } => (TransPanelBody::Cancelled, false),
         TranslateViewState::Error { error, .. } => (error_body(error), false),
     };
+    if provider_kind == ProviderKind::DoubaoIme
+        && let TransPanelBody::Error { title, .. } = &mut trans_body
+    {
+        *title = format!("{}: {title}", provider_label(provider_kind));
+    }
     Some(UnifiedPaintModel {
         ocr_body,
         edited: state.edited.is_some(),
@@ -110,7 +115,11 @@ pub(super) fn build_unified_model() -> Option<UnifiedPaintModel> {
         translate_reason,
         trans_body,
         cancel_translation,
-        target_language: language_label(&target_language),
+        target_language: if provider_kind == ProviderKind::DoubaoIme {
+            crate::translate::languages::display_for(provider_kind, &target_language)
+        } else {
+            language_label(&target_language)
+        },
         target_language_code: target_language,
         provider: provider_label(provider_kind).to_string(),
         provider_kind,
@@ -120,6 +129,16 @@ pub(super) fn build_unified_model() -> Option<UnifiedPaintModel> {
 
 fn error_body(error: &TranslateError) -> TransPanelBody {
     match error {
+        TranslateError::Doubao { kind, .. } => TransPanelBody::Error {
+            title: match kind {
+                crate::translate::DoubaoFailure::RateLimited => OverlayKey::OcrErrorRateLimited.text(),
+                crate::translate::DoubaoFailure::Language => ExtraSettingsKey::TransErrTargetUnsupported.text(),
+                crate::translate::DoubaoFailure::Request => ExtraSettingsKey::TransDoubaoRequestError.text(),
+                crate::translate::DoubaoFailure::Service => OverlayKey::OcrErrorServer.text(),
+            }
+            .to_owned(),
+            detail: Some(error.sanitized_detail()),
+        },
         TranslateError::Config(field) => TransPanelBody::Error {
             title: field_reason(field),
             detail: Some(OverlayKey::OcrHintTranslationConfig.text().to_string()),
@@ -140,6 +159,10 @@ fn error_body(error: &TranslateError) -> TransPanelBody {
         | TranslateError::InvalidPointer
         | TranslateError::MissingTranslation => simple(OverlayKey::OcrErrorResponseInvalid),
         TranslateError::ImageEncode => simple(OverlayKey::OcrErrorInvalidImage),
+        TranslateError::SourceTextRequired => TransPanelBody::Error {
+            title: ExtraSettingsKey::TransDoubaoNeedsOcr.text().into(),
+            detail: None,
+        },
     }
 }
 
@@ -158,6 +181,7 @@ pub(super) fn provider_label(provider: ProviderKind) -> &'static str {
         ProviderKind::GoogleGtx => EK::TransProviderGoogle.text(),
         ProviderKind::BingWeb => EK::TransProviderBing.text(),
         ProviderKind::IndexTranslate => EK::TransProviderIndex.text(),
+        ProviderKind::DoubaoIme => EK::TransProviderDoubao.text(),
     }
 }
 
@@ -171,9 +195,15 @@ fn language_label(code: &str) -> String {
 }
 
 fn field_reason(field: &FieldError) -> String {
+    match field {
+        FieldError::UnsupportedSourceLanguage => return ExtraSettingsKey::TransErrSourceUnsupported.text().into(),
+        FieldError::UnsupportedTargetLanguage => return ExtraSettingsKey::TransErrTargetUnsupported.text().into(),
+        _ => {}
+    }
     let key = match field {
         FieldError::BaseUrlNotHttps => OverlayKey::OcrFieldBaseUrl,
         FieldError::TargetLanguageEmpty => OverlayKey::OcrFieldTargetLanguage,
+        FieldError::UnsupportedSourceLanguage | FieldError::UnsupportedTargetLanguage => unreachable!(),
         FieldError::ModelEmpty | FieldError::ModelPlaceholderWithoutModel => OverlayKey::OcrFieldModel,
         FieldError::ApiKeyMissing | FieldError::ApiKeyPlaceholderWithoutKey => OverlayKey::OcrFieldApiKey,
         FieldError::TimeoutOutOfRange => OverlayKey::OcrFieldTimeout,

@@ -17,6 +17,31 @@ fn panel_for_test(section: Section, theme: crate::theme::Theme, group: KeyGroup)
     p
 }
 
+#[test]
+fn doubao_settings_render_in_four_languages_without_credential_inputs() {
+    use crate::settings::panel::controls::{RowId, TransTab};
+    for language in crate::i18n::Lang::ALL {
+        crate::i18n::with_current(language, || {
+            for theme in [crate::theme::Theme::Dark, crate::theme::Theme::Light] {
+                for tab in [TransTab::General, TransTab::Custom] {
+                    let mut panel = panel_for_test(Section::Translation, theme, KeyGroup::Capture);
+                    panel.config.ocr.translation.provider = crate::settings::ProviderKind::DoubaoIme;
+                    panel.trans_tab = tab;
+                    let (pixmap, layout) = paint(&panel);
+                    assert_eq!(pixmap.height(), 552);
+                    assert!(!layout.items.iter().any(|item| matches!(item, Item::Row(row) if matches!(row.id, RowId::TransBaseUrl | RowId::TransModel | RowId::TransApiKey | RowId::TransHeaders | RowId::TransTemplate | RowId::TransPointer))));
+                    assert!(
+                        layout
+                            .items
+                            .iter()
+                            .any(|item| matches!(item, Item::Row(row) if row.id == RowId::TransBuiltinHint))
+                    );
+                }
+            }
+        });
+    }
+}
+
 /// 真渲染一页；`AIRSNIP_PANEL_DUMP` 时落盘 PNG。
 fn paint(panel: &Panel) -> (tiny_skia::Pixmap, Layout) {
     let layout = panel.layout();

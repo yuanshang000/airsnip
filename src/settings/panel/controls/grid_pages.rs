@@ -109,17 +109,7 @@ pub(super) fn general_rows(items: &mut Vec<Item>, y0: i32, s: f32) {
         s,
     );
     let row_h = (ROW_H as f32 * s) as i32;
-    // 语音翻译目标语言：整行宽下拉，复用 Google 翻译语言表（替代原只读摘要行）。
-    let trans_label = SK::SettingsTranslateLang.text();
-    let (lw, _) = text::measure(trans_label, &FontSpec::new(16.0 * s));
-    items.push(Item::Row(mk_row_wide(
-        RowId::SpeechTranslateLang,
-        RowKind::Select,
-        trans_label,
-        lw,
-        y,
-        s,
-    )));
+    super::speech_selects::rows(items, y, s);
     y += row_h;
     // 界面语言（I18N-1 / ADR 0047）：一行真下拉，选项 = 跟随系统 + 四门语言。
     items.push(Item::Row(mk_row(

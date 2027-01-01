@@ -40,18 +40,19 @@ fn index_fallback_settings(settings: &TranslationSettings) -> TranslationSetting
 
 /// 执行语音翻译：先按当前设置请求；Google GTX 失败后使用 Index-Translate 默认配置重试一次。
 /// 每次尝试使用独立取消令牌，避免 Google 超时置位的令牌导致回退请求被立即取消。
-pub(super) fn translate_speech(
+pub(super) fn translate_speech_cancellable(
     settings: &TranslationSettings,
     request: &TranslationRequest,
     api_key: &str,
     transport: Arc<dyn HttpTransport>,
     timeout: Duration,
+    token: TranslationToken,
 ) -> Result<TranslationResult, TranslateError> {
     let primary = run_with_timeout(
         Arc::new(RestTranslationBackend::new(settings.clone(), transport.clone())),
         request.clone(),
         api_key.to_string(),
-        TranslationToken::default(),
+        token,
         timeout,
     );
     let error = match primary {
@@ -68,6 +69,24 @@ pub(super) fn translate_speech(
         String::new(),
         TranslationToken::default(),
         timeout,
+    )
+}
+
+#[cfg(test)]
+fn translate_speech(
+    settings: &TranslationSettings,
+    request: &TranslationRequest,
+    api_key: &str,
+    transport: Arc<dyn HttpTransport>,
+    timeout: Duration,
+) -> Result<TranslationResult, TranslateError> {
+    translate_speech_cancellable(
+        settings,
+        request,
+        api_key,
+        transport,
+        timeout,
+        TranslationToken::default(),
     )
 }
 
@@ -258,6 +277,20 @@ mod tests {
         let requests = transport.requests.lock().unwrap();
         assert_eq!(requests.len(), 1, "Index 失败不得改试其它 Provider");
         assert!(requests[0].url.contains("bilibili"));
+    }
+
+    #[test]
+    fn speech_doubao_failure_never_uses_another_provider() {
+        let mut settings = google_settings();
+        settings.provider = ProviderKind::DoubaoIme;
+        let transport = MockTransport::failing_index();
+        assert_eq!(
+            run(&settings, transport.clone(), Duration::from_secs(2)),
+            Err(TranslateError::Network)
+        );
+        let requests = transport.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].url, "https://ime.doubao.com/api/v2/tools/translate");
     }
 
     #[test]

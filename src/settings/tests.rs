@@ -3,6 +3,32 @@
 
 use super::*;
 
+#[test]
+fn doubao_provider_and_corrupt_provider_preserve_unrelated_config() {
+    for provider in ProviderKind::ALL {
+        let value = format!(
+            "language = \"en\"\nlongshot_max_height = 12345\n[ocr.translation]\nprovider = \"{}\"\nmodel = \"saved-model\"\n",
+            provider.raw()
+        );
+        let parsed = Config::parse_with_migrations(&value);
+        assert_eq!(parsed.ocr.translation.provider, provider);
+        assert_eq!(parsed.ocr.translation.model, "saved-model");
+        let saved = toml::to_string(&parsed).unwrap();
+        let roundtrip: Config = toml::from_str(&saved).unwrap();
+        assert_eq!(roundtrip.ocr.translation.provider, provider);
+    }
+    for raw in ["true", "42", "[1, 2]", "{new = true}", "\"future-provider\""] {
+        let value = format!(
+            "language = \"en\"\nlongshot_max_height = 12345\n[ocr.translation]\nprovider = {raw}\nmodel = \"saved-model\"\n"
+        );
+        let parsed = Config::parse_with_migrations(&value);
+        assert_eq!(parsed.ocr.translation.provider, ProviderKind::GoogleGtx);
+        assert_eq!(parsed.longshot_max_height, 12345);
+        assert_eq!(parsed.ocr.translation.model, "saved-model");
+        assert_eq!(parsed.language, crate::i18n::LangPref::En);
+    }
+}
+
 /// 本批次最重要的一条回归：旧配置里的 `language = "zh-CN"` 与新版本写入的未知语言
 /// **都不能让 `toml::from_str` 失败**——一旦失败，`Config::load` 的 `unwrap_or_default()`
 /// 会把用户的热键 / 保存路径 / 工具栏隐藏项一起重置回默认值。

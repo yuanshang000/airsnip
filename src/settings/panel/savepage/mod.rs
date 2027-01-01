@@ -20,6 +20,7 @@ use super::draw::draw_text;
 mod help;
 mod select;
 mod select_list;
+mod speech;
 
 pub(super) use help::draw_help;
 pub(super) use select_list::{draw_list, list_hover_at, on_list_click, on_list_wheel};
@@ -66,6 +67,7 @@ pub(super) fn draw(pixmap: &mut Pixmap, panel: &Panel, row: &Row) {
         | RowId::TransImageMode
         | RowId::TransTargetLang
         | RowId::SpeechTranslateLang
+        | RowId::SpeechProvider
         | RowId::SelTargetLang
         | RowId::SelButtonSize
         | RowId::SelAutoHide => {
@@ -143,6 +145,7 @@ pub(super) fn on_click(panel: &mut Panel, id: RowId) -> bool {
         | RowId::TransImageMode
         | RowId::TransTargetLang
         | RowId::SpeechTranslateLang
+        | RowId::SpeechProvider
         | RowId::SelTargetLang
         | RowId::SelButtonSize
         | RowId::SelAutoHide => {

@@ -49,6 +49,8 @@ pub(super) fn start_translation() -> bool {
     let native = matches!(state.model.state(), OcrViewState::NativeImage { .. });
     if native {
         if !settings.uses_native_image() {
+            cancel_in_flight(&mut state);
+            state.translation.fail(TranslateError::SourceTextRequired);
             refresh(&state);
             return false;
         }
@@ -99,7 +101,7 @@ pub(super) fn start_translation() -> bool {
         return false;
     };
     cancel_in_flight(&mut state);
-    let api_key = if settings.provider == ProviderKind::IndexTranslate {
+    let api_key = if !settings.provider.requires_api_key() {
         String::new()
     } else {
         api_key.unwrap_or_default()

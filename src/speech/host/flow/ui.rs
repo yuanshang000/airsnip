@@ -22,7 +22,7 @@ pub(super) fn hide_status(host: &Host) {
 }
 
 pub(super) fn show_listening(host: &Host) {
-    let preview = if host.cfg.preview && !host.session.interim().is_empty() {
+    let preview = if host.session_cfg.preview && !host.session.interim().is_empty() {
         Some(host.session.interim())
     } else {
         None
@@ -37,6 +37,9 @@ pub(super) fn show_error_status(host: &Host, code: &str) {
         "tls" => (K::ErrTls.text().to_string(), Tone::Error, 5000),
         "final_timeout" => (K::ErrFinalTimeout.text().to_string(), Tone::Error, 5000),
         "protocol" => (K::ErrProtocol.text().to_string(), Tone::Error, 5000),
+        "token" => (K::ErrToken.text().to_string(), Tone::Error, 5000),
+        "encoding" | "audio_overflow" => (K::ErrEncoding.text().to_string(), Tone::Error, 5000),
+        "segments" => (K::ErrSegments.text().to_string(), Tone::Error, 5000),
         "not_allowed" => (K::ErrMicPermission.text().to_string(), Tone::Error, 6000),
         "audio_capture" => (K::ErrMicBusy.text().to_string(), Tone::Error, 6000),
         "no_speech" => (K::NoSpeech.text().to_string(), Tone::Info, 1800),
@@ -45,7 +48,11 @@ pub(super) fn show_error_status(host: &Host, code: &str) {
         "aborted" | "start_failed" | "service_ended" => (K::ErrServiceEnded.text().to_string(), Tone::Error, 4000),
         other => (fill(K::ErrUnknown.text(), &[("code", other)]), Tone::Error, 4000),
     };
-    show_status(host, tone, &text, None, Some(ms));
+    let title = fill(
+        K::ChannelError.text(),
+        &[("provider", host.session_cfg.provider.name()), ("error", &text)],
+    );
+    show_status(host, tone, &title, Some(K::ManualSwitch.text()), Some(ms));
 }
 
 /// 一轮工作线程结束：按错误/放弃/正常结束分流，正常结束且已有最终结果才提交一次。
@@ -123,7 +130,7 @@ fn translate_final(host: &mut Host, text: &str) {
 
 pub(super) fn submit_final(host: &mut Host, text: &str) {
     let target = host.target.take();
-    if host.cfg.auto_submit {
+    if host.session_cfg.auto_submit {
         if let Some(t) = target
             && input::target_still_valid(&t)
             && input::type_text(text)
@@ -132,7 +139,7 @@ pub(super) fn submit_final(host: &mut Host, text: &str) {
             diag::log("submit", &format!("typed chars={}", text.chars().count()));
             return;
         }
-        if host.cfg.floating_window {
+        if host.session_cfg.floating_window {
             hide_status(host);
             if let Some(r) = &mut host.result {
                 r.show(text);
@@ -151,7 +158,7 @@ pub(super) fn submit_final(host: &mut Host, text: &str) {
             let msg = fill(K::ErrUnknown.text(), &[("code", "clipboard")]);
             show_status(host, Tone::Error, &msg, None, Some(3500));
         }
-    } else if host.cfg.floating_window {
+    } else if host.session_cfg.floating_window {
         hide_status(host);
         if let Some(r) = &mut host.result {
             r.show(text);
