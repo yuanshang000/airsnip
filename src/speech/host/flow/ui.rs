@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 语音宿主界面反馈与文本提交（ADR 0072）：状态条、结果悬浮窗、错误提示与最终文本出口。
+//! 语音宿主界面反馈与文本提交（ADR 0080）：状态条、结果悬浮窗、错误提示与最终文本出口。
+//! 中间结果只进状态条预览；只有 `data.is_last` 的最终文本才会提交/翻译。
 
 use crate::i18n::{SpeechKey as K, fill};
 
 use super::super::super::diag;
 use super::super::super::input;
-use super::super::super::process;
 use super::super::super::status::Tone;
 use super::super::Host;
 
@@ -21,10 +21,6 @@ pub(super) fn hide_status(host: &Host) {
     }
 }
 
-pub(super) fn notify_fatal(host: &Host, text: &str) {
-    super::super::super::report_fatal(host.main_hwnd, text);
-}
-
 pub(super) fn show_listening(host: &Host) {
     let preview = if host.cfg.preview && !host.session.interim().is_empty() {
         Some(host.session.interim())
@@ -37,7 +33,11 @@ pub(super) fn show_listening(host: &Host) {
 pub(super) fn show_error_status(host: &Host, code: &str) {
     let (text, tone, ms) = match code {
         "network" => (K::ErrNetwork.text().to_string(), Tone::Error, 5000),
-        "not_allowed" | "service_not_allowed" => (K::ErrMicPermission.text().to_string(), Tone::Error, 6000),
+        "connect_timeout" | "start_timeout" => (K::ErrConnectTimeout.text().to_string(), Tone::Error, 5000),
+        "tls" => (K::ErrTls.text().to_string(), Tone::Error, 5000),
+        "final_timeout" => (K::ErrFinalTimeout.text().to_string(), Tone::Error, 5000),
+        "protocol" => (K::ErrProtocol.text().to_string(), Tone::Error, 5000),
+        "not_allowed" => (K::ErrMicPermission.text().to_string(), Tone::Error, 6000),
         "audio_capture" => (K::ErrMicBusy.text().to_string(), Tone::Error, 6000),
         "no_speech" => (K::NoSpeech.text().to_string(), Tone::Info, 1800),
         "language_not_supported" => (K::ErrLanguage.text().to_string(), Tone::Error, 5000),
@@ -48,31 +48,40 @@ pub(super) fn show_error_status(host: &Host, code: &str) {
     show_status(host, tone, &text, None, Some(ms));
 }
 
-/// 一轮 `onend`：按错误/放弃/正常结束分流，正常结束且已停止（再按停止/唤醒放弃）才提交一次最终文本。
+/// 一轮工作线程结束：按错误/放弃/正常结束分流，正常结束且已有最终结果才提交一次。
 pub(super) fn on_end(host: &mut Host, session: u64) {
     if session == 0 || session != host.machine.session_id() {
-        diag::log("ipc", &format!("stale_end session={session}"));
+        diag::log("session", &format!("stale_end id={session}"));
         return;
     }
-    let Some(ended) = host.machine.js_end() else {
+    let Some(ended) = host.machine.end() else {
         return;
     };
     host.watchdog_since = None;
+    if let Some(mut worker) = host.worker.take() {
+        if worker.session() == session {
+            worker.join();
+        } else {
+            host.retired.push(worker);
+        }
+    }
     let err = host.error_for_session.take();
+    let has_final = host.session.has_final();
+    let final_text = host.session.final_text().to_string();
     host.session.clear_interim();
     diag::log(
         "session",
         &format!(
-            "end id={} stopped={} error={} accepted={} dropped={}",
+            "end id={} stopped={} error={} final={} chars={}",
             ended.session,
-            ended.stopped,
+            ended.user_stopped,
             err.as_ref().map(|e| e.0.as_str()).unwrap_or("-"),
-            host.session.accepted(),
-            host.session.dropped()
+            has_final,
+            final_text.chars().count()
         ),
     );
     if err.is_some() {
-        // 出错轮次：丢弃全部片段，不提交；错误提示已显示。
+        // 出错轮次：绝不提交部分结果；错误提示已显示。
         host.session.reset();
         host.target = None;
         host.discard_current = false;
@@ -83,28 +92,26 @@ pub(super) fn on_end(host: &mut Host, session: u64) {
         host.discard_current = false;
         host.active_translate = false;
         hide_status(host);
-    } else if ended.stopped {
+    } else if ended.user_stopped || has_final {
         let translate = host.active_translate;
         host.active_translate = false;
-        let text = host.session.final_text();
         host.session.reset();
-        if text.trim().is_empty() {
+        if final_text.trim().is_empty() {
             host.target = None;
             show_status(host, Tone::Info, K::NoSpeech.text(), None, Some(1800));
         } else if translate {
-            translate_final(host, &text);
+            translate_final(host, &final_text);
         } else {
-            submit_final(host, &text);
+            submit_final(host, &final_text);
         }
     } else {
-        // 未松开热键却收到 onend 且无错误：服务异常结束，不自动重试
+        // 用户未停止且未拿到最终结果：服务异常结束，不自动重试。
         host.session.reset();
         host.target = None;
         host.active_translate = false;
         show_error_status(host, "service_ended");
     }
     diag::log("state", "ready");
-    process::log_snapshot("after_session", host.webview.as_ref().map(|w| w.env()));
 }
 
 /// 语音翻译：识别结束后先在线翻译，再按与语音输入相同的出口输出译文（光标处输入 /

@@ -60,7 +60,7 @@ pub const KEY_ROWS: [KeyRowSpec; 24] = [
             cfg.hotkey.ocr_modifiers = mods;
         },
     ),
-    // 语音输入（ADR 0072）：按一下开始、再按停止（切换式）；默认右 Alt（纯修饰键单键），也可改组合键（全局热键）。
+    // 语音输入（ADR 0080）：按一下开始、再按停止（切换式）；默认右 Alt（纯修饰键单键），也可改组合键（全局热键）。
     KeyRowSpec::hotkey(
         RowId::HotkeySpeech,
         K::KeySpeech,

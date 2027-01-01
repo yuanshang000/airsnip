@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 无输入焦点时的原生语音结果悬浮窗（ADR 0072）：自绘圆角卡片（tiny-skia + DirectWrite），
+//! 无输入焦点时的原生语音结果悬浮窗（ADR 0080）：自绘圆角卡片（tiny-skia + DirectWrite），
 //! 显示最终文本，提供「复制」「关闭」，可拖动，不引入浏览器/系统对话框；不抢焦点地展示
 //! （`SW_SHOWNOACTIVATE`），仅用户点击按钮或拖动时才与本窗口交互。
 

@@ -125,8 +125,8 @@ impl App {
         });
     }
 
-    /// 同步语音输入服务（ADR 0072）：未启用/未同意时不创建任何 WebView2；
-    /// 已启用时保证唯一常驻宿主存在并推送最新配置与热键。
+    /// 同步语音输入服务（ADR 0080）：未启用/未同意时不创建任何宿主或音频设备；
+    /// 已启用时保证唯一常驻宿主存在、匿名 user_id 已持久化，并推送最新配置与热键。
     pub fn sync_speech(&mut self) {
         if self.config.speech.enabled && !self.config.speech.consent {
             let ok = crate::app::confirm(
@@ -142,6 +142,9 @@ impl App {
             self.config.save();
         }
         let want = self.config.speech.active();
+        if want && self.config.speech.ensure_vivo_identity() {
+            self.config.save();
+        }
         let key = self.config.hotkey.speech_key;
         let mods = self.config.hotkey.speech_modifiers;
         let translate_key = self.config.hotkey.speech_translate_key;
@@ -200,7 +203,7 @@ impl App {
         self.config.save();
         // 结果窗口/翻译窗口点击时读取最新配置，保存后立即通知已打开的窗口刷新（TR-02 / SET-05）
         crate::ocr::result_window::notify_settings_changed();
-        // 语音输入（ADR 0072）：按最新启用/配置启动、更新或释放常驻宿主
+        // 语音输入（ADR 0080）：按最新启用/配置启动、更新或释放常驻宿主
         self.sync_speech();
         // 划词翻译（ADR 0074）：开关 / 尺寸 / 排除进程等立即生效，无需重启
         crate::selection_translate::sync(&self.config.selection_translate);

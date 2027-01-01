@@ -50,6 +50,7 @@
 | 自启查询 | ADR 0052 | 状态查询走 Task Scheduler COM（`ITaskService`，STA，`State`/`Enabled`），建/删仍用 `schtasks.exe`；拿不到权限报 `Unknown`，不假装「关」 |
 | 自动更新 | ADR 0018 / 0061 | 清单 ed25519 验签优先于所有字段；三档 `update_mode`（默认 `silent`）——静默下载到 `%APPDATA%\airsnip\update\`，仅在用户退出或下次启动时交接替换；私钥 `%USERPROFILE%\.airsnip\update.key` 绝不入库 / 日志 / 外传，CI 放 secret `UPDATE_KEY_HEX` |
 | 快捷键 | ADR 0031 / 0036 / 0040 | 再次截图只在覆盖层线程内注册，贴图编辑不注册；`Del`/`Backspace` 与取色 `C`/方向键硬编码不进键帽表；热键冲突按目标行粒度检测 |
+| 语音输入 | ADR 0072 / 0080 | 引擎为原生 WASAPI 采集（`cpal`）+ vivo 在线 ASR（`tungstenite` + Schannel），不引 WebView2；只在按一下热键期间占用麦克风与网络，空闲无常驻音频/网络/定时器；中间结果 `data.text` 是累计值必须替换而非拼接，最终结果只认 `data.is_last`；日志不得出现完整 URL / 签名 / `user_id` / `APP_KEY` / 完整音频或识别文本；`[speech]` 旧配置字段保持兼容 |
 | 国际化 | ADR 0047 | 用户可见文案必须进四语语言表（编译期嵌入、`match` 无 `_` 兜底）；布局按量宽自适应，不写 `if lang`；日志 / 断言 / 测试名 / 技术标识不翻译；`scripts/check-i18n.ps1` 迁移范围必须为 0 |
 | 发布 | 见常用命令 | tag 必须与 `Cargo.toml` 版本一致；含 `-` 为 pre-release 且不上传 `latest.json`；说明取 `docs/release-notes/v{版本}.md`，缺失即失败 |
 | 测试包 | ADR 0065 | tag 为 `v{版本}-{后缀}`（如 `v1.2.3-issue313`）走 CI 预发布，不传 `latest.json`；打包注入 `AIRSNIP_TEST_*`（打包日 +10 天到期），到期后启动弹窗、确定后打开下载页并退出；标题标「测试版」；不删文件、不隔离配置；一键发：`scripts/release-test.ps1 -Issue <号>` |

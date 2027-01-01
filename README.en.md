@@ -50,12 +50,13 @@ This project is licensed under **GPL-3.0-only**. Copyright and credit for the or
 - API keys are encrypted with Windows DPAPI, never stored in plain text in config and never logged
 
 ### Voice input
-- Resident WebView2 + Web Speech API; **toggle mode by default** (press once to start, press again to stop)
+- Native Rust engine: WASAPI microphone capture + vivo online speech recognition over WebSocket; no WebView2 / Web Speech API and no resident browser or audio device
+- **Toggle mode by default** (press once to start, press again to stop)
 - Default hotkey `Right Alt`; can be changed to a key combination or a single pure modifier such as right `Alt`
 - Recognized text is injected into the focused app via `SendInput`; when no focus is available it can show a no-focus floating window or copy to the clipboard
 - Speech translation falls back to Bilibili Index-Translate with default settings (no API key) when Google GTX is the selected provider and the request fails; other providers are unchanged
-- First enablement shows a privacy notice and requires confirmation; the microphone is captured only while listening and stops on the next press
-- Requires the Windows WebView2 Runtime (normally preinstalled on Windows 11)
+- First enablement shows a privacy notice and requires confirmation; audio is sent to the vivo online speech recognition service and the microphone is captured only while listening, stopping on the next press
+- Optional config: `[speech] input_device` selects the input device, `[speech.vivo]` tunes punctuation, Chinese digit conversion and timeouts (defaults work out of the box)
 
 ### Settings & polish
 - Custom-drawn settings window with light / dark / system theme and UI scaling
@@ -70,7 +71,7 @@ This project is licensed under **GPL-3.0-only**. Copyright and credit for the or
 - **Update checks**: the app can check for updates on startup according to settings; disable under Settings → About.
 - **OCR**: component downloads are user-initiated; once installed, recognition runs locally without uploading images. The OCR component package is not included in this repository and must be installed separately.
 - **Translation**: text is sent only when you explicitly translate; if you use Index-Translate native image translation, a confirmation dialog showing the target URL appears before every screenshot upload, and declining or cancelling sends nothing; check each provider's privacy policy.
-- **Voice input**: uses an online speech recognition service. It requires network access and **audio is sent to a third-party online recognition service — it is not offline recognition**. The feature is off by default and requires consent on first use.
+- **Voice input**: uses the vivo online speech recognition service. It requires network access and **audio is sent to the vivo online speech recognition service — it is not offline or local recognition**. The feature is off by default and requires consent on first use. Logs never include full audio or recognized text.
 - Screenshots and translation API keys are never written to logs; long-screenshot logs go to `%TEMP%\airsnip\` by default and can be deleted at any time.
 
 ## Download & install
@@ -91,7 +92,7 @@ Get the latest release from GitHub Releases:
 
 - Windows 10 or later, 64-bit (x64)
 - Windows 7 / 8 / 8.1 are not supported: the executable statically imports Windows 10+ APIs (`WaitOnAddress`, `GetDpiForMonitor`, `GetDpiForWindow`)
-- Voice input requires the WebView2 Runtime
+- Voice input requires a working Windows microphone (WASAPI) and network access; the WebView2 Runtime is no longer required
 
 ### Install & run
 
@@ -174,7 +175,7 @@ The OCR component must be installed separately and is stored per executable dire
 <details>
 <summary><strong>Memory grows after enabling voice input?</strong></summary>
 
-Voice input keeps a WebView2 process group resident. It is not initialized at all while disabled; once enabled, the group's private working set is roughly 50–55 MB. See `docs/adr/0072-resident-speech-input-webview2.md` for measurements.
+Voice input no longer keeps a WebView2 process group resident: when disabled, the speech host is not started at all; when enabled, idle only keeps a very light host thread with no microphone or network usage, and opens the microphone and WebSocket only while recognizing. See `docs/reports/speech-vivo-memory-report.md` for measurements.
 </details>
 
 <details>
@@ -217,7 +218,7 @@ pwsh scripts/package.ps1       # package into dist\
 pwsh scripts/gen-latest-json.ps1 -Notes "release notes"  # build and sign latest.json
 ```
 
-Tech stack: Rust 1.98 (edition 2024), windows-rs 0.62, tiny-skia 0.12, DirectWrite, serde / toml, png / jpeg-encoder / image-webp, webview2-com 0.39.1. The MSVC runtime is statically linked, so the executable does not need the VC++ Redistributable.
+Tech stack: Rust 1.98 (edition 2024), windows-rs 0.62, tiny-skia 0.12, DirectWrite, serde / toml, png / jpeg-encoder / image-webp, cpal 0.18 (WASAPI), tungstenite 0.30 + native-tls (WebSocket / Schannel). The MSVC runtime is statically linked, so the executable does not need the VC++ Redistributable.
 
 Further docs:
 

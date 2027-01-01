@@ -143,7 +143,7 @@ pub enum RowId {
     /// 截图热键。
     HotkeyShot,
     HotkeyOcr,
-    /// 语音输入热键（按一下开始 / 再按停止，支持单按修饰键，ADR 0072）。
+    /// 语音输入热键（按一下开始 / 再按停止，支持单按修饰键，ADR 0080）。
     HotkeySpeech,
     /// 语音翻译热键（按一下开始识别、再按停止后翻译并显示结果，默认右 Alt+右 Shift）。
     HotkeySpeechTranslate,
@@ -197,7 +197,7 @@ pub enum RowId {
     KeyHints,
     /// 屏幕吸色（issue #281）：移动态光标旁显示取色浮层；关掉后不显示（`C` / `Shift` / 方向键微调一并失效）。
     ColorPicker,
-    /// 语音输入开关（ADR 0072）：开启前弹出在线识别/麦克风隐私确认。
+    /// 语音输入开关（ADR 0080）：开启前弹出在线识别/麦克风隐私确认。
     SpeechEnable,
     /// 识别完成后自动提交最终文本。
     SpeechAutoSubmit,

@@ -65,7 +65,7 @@ pub struct HotkeyConfig {
     pub ocr_key: u32,
     /// OCR 快捷键修饰键位标志（默认无修饰键）。
     pub ocr_modifiers: u32,
-    /// 语音输入热键（ADR 0072，默认右 Alt = `VK_RMENU 0xA5`，无修饰键）：按一下开始、再按一下停止。
+    /// 语音输入热键（ADR 0080，默认右 Alt = `VK_RMENU 0xA5`，无修饰键）：按一下开始、再按一下停止。
     pub speech_key: u32,
     /// 语音输入热键修饰键位标志（默认 0：纯修饰键单键）。
     pub speech_modifiers: u32,

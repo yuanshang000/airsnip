@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 语音输入文案键（ADR 0072）：设置项、隐私说明、状态与错误提示、原生结果窗。
+//! 语音输入文案键（ADR 0080）：设置项、隐私说明、状态与错误提示、原生结果窗。
 
 keys!(
     SpeechKey,
@@ -33,11 +33,14 @@ keys!(
         Copied,
         CopiedFallback,
         ErrNetwork,
+        ErrConnectTimeout,
+        ErrTls,
+        ErrFinalTimeout,
+        ErrProtocol,
         ErrMicPermission,
         ErrMicBusy,
         ErrUnsupported,
         ErrInit,
-        ErrRecovery,
         ErrServiceEnded,
         ErrTimeout,
         ErrLanguage,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 语音模块轻量日志（ADR 0072）：仅在关键事件（状态切换、错误、会话结束、内存采样）追加，
+//! 语音模块轻量日志（ADR 0080）：仅在关键事件（状态切换、错误、会话结束、内存采样）追加，
 //! 不做定时写盘；文件位于 `%TEMP%\airsnip\speech.log`，超过 4 MB 轮转为 `.old`。
 
 use std::io::Write;

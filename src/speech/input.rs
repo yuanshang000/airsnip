@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! 文本提交（ADR 0072）：识别开始前记录外部输入上下文，提交时重新校验，
-//! 用 `SendInput` Unicode 在当前光标处输入；绝不输入到 AirSnip / WebView2 自身，
+//! 文本提交（ADR 0080）：识别开始前记录外部输入上下文，提交时重新校验，
+//! 用 `SendInput` Unicode 在当前光标处输入；绝不输入到 AirSnip 自身，也不输入到内嵌 WebView 宿主，
 //! 不动剪贴板、不抢焦点。上下文失效时由调用方回退到原生结果窗或剪贴板。
 
 use windows::Win32::Foundation::HWND;
@@ -90,13 +90,13 @@ pub struct InputTarget {
     pub class: String,
 }
 
-/// 类名是否属于 AirSnip 自身窗口 / WebView2 宿主（绝不允许输入进去）。
+/// 类名是否属于 AirSnip 自身窗口 / 内嵌 WebView 宿主（绝不允许输入进去）。
 pub fn is_own_class(class: &str) -> bool {
     let c = class.to_ascii_lowercase();
     c.starts_with("airsnip.") || c.contains("webview")
 }
 
-/// 是否存在可用的外部输入焦点；若前台是 AirSnip 自身或 WebView2 页面返回 None。
+/// 是否存在可用的外部输入焦点；若前台是 AirSnip 自身或内嵌 WebView 页面返回 None。
 pub fn capture_target() -> Option<InputTarget> {
     unsafe {
         let root = GetForegroundWindow();
